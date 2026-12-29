@@ -2,14 +2,17 @@
 
 import { createManuscript } from "./manuscript.mjs";
 import { createVendors } from "./vendors.mjs";
+import { createDiagramTools } from "./diagram.mjs";
 
 export function assembleRuntime(source, { manual = false } = {}) {
   const marker = "/* document-design:manuscript */";
   if (!source.includes(marker) || source.indexOf(marker) !== source.lastIndexOf(marker)) {
     throw new Error("ds.js の manuscript 挿入位置が1か所ではありません");
   }
-  const vendors = manual === true ? `\n  assembly.createVendors = ${createVendors};` : "";
-  return source.replace(marker, () => `assembly.manual = ${manual === true};${vendors}
+  const host = manual === true ? `
+  assembly.createVendors = ${createVendors};
+  assembly.diagram = (${createDiagramTools})();` : "";
+  return source.replace(marker, () => `assembly.manual = ${manual === true};${host}
   assembly.createManuscript = ${createManuscript};`);
 }
 

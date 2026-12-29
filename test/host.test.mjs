@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import { assembleRuntime } from "../scripts/browser-parts.mjs";
+import { checkPlantUml } from "../scripts/plant.mjs";
 import { createPage, Event } from "./support/mini-dom.mjs";
 
 const read = name => readFileSync(new URL("../assets/design-system/" + name, import.meta.url), "utf8");
@@ -90,6 +91,52 @@ test("host supplied libraries work without requests", async () => {
   assert.equal(context.__dsState.vendor.hljs, "embedded");
   assert.equal(document.querySelector(".ds-diagram svg").textContent, "月");
   assert.equal(document.querySelector(".ds-code code span span").textContent, "let x = 1;");
+});
+
+test("host checks references and commands on the same rows as the CLI before loading the engine", async () => {
+  const lines = [
+    "!include file.puml", "!inc\\\n  lude file.puml", "!includeurl https://example.invalid/part",
+    "A -> B : %load_json('data.json')", "A -> B : <img:icon.png>", "A -> B : [[file:///sample]]",
+    "!define border dark", "!theme basic", "skinparam backgroundImage local.png", "node [image='local.png']"
+  ];
+  const bodies = lines.map(line => "\n@startuml\ntitle 月\n" + line + "\n@enduml");
+  const blocks = bodies.map(text => "~~~plantuml\n" + text + "\n~~~");
+  let start = 6;
+  const inputs = bodies.map(source => {
+    const line = start;
+    start += source.split("\n").length + 3;
+    return { source, line, stripTitle: true };
+  });
+  const cli = await checkPlantUml(inputs);
+  assert.equal(cli.length, lines.length);
+  assert.ok(cli.every(issue => issue.code === "plantuml-unsafe"));
+  for (const sourceFormat of ["v1", "specdock"]) {
+    let draws = 0;
+    const page = ready(blocks.join("\n\n"));
+    const report = await page.context.DS.start({
+      sourceFormat, plantuml: { renderToString(_, ok) { ++draws; ok(svg); } }
+    });
+    assert.equal(draws, 0);
+    assert.equal(report.external.length, 0);
+    assert.deepEqual(Array.from(report.errors, e => [e.code, e.line]), cli.map(e => ["diagram-error", e.line]));
+    assert.equal(page.context.__plantumlDocumentState.completed, true);
+    assert.ok(report.errors.every(e => !e.message.includes("example.invalid")));
+  }
+});
+
+test("host keeps drawing valid diagrams and restores line numbers after title and styling", async () => {
+  const bad = "~~~plantuml\n\n@startuml\ntitle 月\nA -> B\nB ->\n@enduml\n~~~";
+  const page = ready(bad + "\n\n" + drawing.replace("A ->", "!pragma teoz true\nA ->"));
+  const rendered = [];
+  const report = await page.context.DS.start({ plantuml: { renderToString(lines, ok) {
+    rendered.push(lines);
+    const row = lines.indexOf("B ->") + 1;
+    ok(row ? '<svg data-diagram-type="ERROR"><text>[From string (line ' + row + ')]</text></svg>' : svg);
+  } } });
+  assert.equal(rendered.length, 2);
+  assert.ok(!rendered[0].includes("title 月") && rendered[0].indexOf("B ->") > 4);
+  assert.deepEqual(Array.from(report.errors, e => [e.code, e.line]), [["diagram-error", 10]]);
+  assert.equal(page.context.__plantumlDocumentState.rendered, 1);
 });
 
 test("manual startup registers synchronously, waits for dependencies and renders once", async () => {

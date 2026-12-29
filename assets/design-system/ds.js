@@ -1946,7 +1946,8 @@
     const s = PLANTUML_SKIN;
     return STYLE_BLOCKS[kind] ? ["<style>", ...STYLE_BLOCKS[kind](s), "</style>"] : [];
   }
-  function themedSource(d) {
+  // 自動起動の資料は、従来どおり図の種類や命令を描画部品に渡す。
+  function ordinarySource(d) {
     const skipped = newlines(/^\s*/.exec(d.source)[0]);
     let lines = d.source.trim().split(/\r?\n/);
     // 描画に渡す行 → 図の本文の行（0始まり）。足した配色の行は対応がない
@@ -1955,6 +1956,10 @@
       rows = rows.filter((_, i) => !/^\s*title\s+/i.test(lines[i]));
       lines = lines.filter(l => !/^\s*title\s+/i.test(l));
     }
+    return { body: lines, numbers: rows };
+  }
+  function themedSource(d) {
+    const { body: lines, numbers: rows } = d.prepared ?? ordinarySource(d);
     d.rows = rows;
     // @startuml には skinparam、それ以外の図には図の種類に合わせた <style> を入れる
     const start = lines.findIndex(l => /^\s*@start\w+/i.test(l));
@@ -1974,7 +1979,7 @@
       code: "diagram-error", el: document.getElementById(d.id), range: d.range ?? undefined,
       line: d.line ? d.line + (row ?? 0) : null,
       message: `図${d.caption ? quote(d.caption) : ""}を描画できませんでした。${error.message}`,
-      fix: "この行の付近の PlantUML を、図の種類に合う書き方に直してください。"
+      fix: error.fix ?? "この行の付近の PlantUML を、図の種類に合う書き方に直してください。"
     });
   }
   let plantumlModule = null;
@@ -2024,7 +2029,19 @@
     const st = window.__plantumlDocumentState;
     Object.assign(st, { expected: diagrams.length, rendered: 0, errors: [], completed: false });
     updateStatus();
-    if (!diagrams.length) { st.completed = true; if (!assembly.manual) state.completed = true; updateStatus(); return; }
+    // 配色を足す前に検査する。図の本文を0行目とし、原稿の位置は reportDiagram で1回だけ足す。
+    const drawable = assembly.manual ? diagrams.filter(d => {
+      const result = assembly.diagram.prepare({ source: d.source, stripTitle: d.stripTitle, line: 0 });
+      if (!result.code) {
+        d.prepared = result;
+        return true;
+      }
+      st.errors.push(`${d.id}: ${result.message}`);
+      reportDiagram(d, { ...result, row: result.line });
+      showDiagramError(document.getElementById(d.id), result.message);
+      return false;
+    }) : diagrams;
+    if (!drawable.length) { st.completed = true; if (!assembly.manual) state.completed = true; updateStatus(); return; }
     // 図の文字幅を正しく測るため、UDフォントの読み込みを待ってから描画する
     if ((!vendors || vendors.fonts) && document.fonts?.load) {
       await Promise.race([document.fonts.load(`14px "${PLANTUML_SKIN.font}"`), new Promise(r => setTimeout(r, 3000))]).catch(() => {});
@@ -2035,7 +2052,7 @@
     } catch (error) {
       const reason = vendors ? "PlantUMLの描画部品がありません。部品の配置と読み込みの設定を確認してください。"
         : "PlantUMLの描画部品を読み込めませんでした。インターネット接続を確認してください。";
-      for (const d of diagrams) showDiagramError(document.getElementById(d.id), reason);
+      for (const d of drawable) showDiagramError(document.getElementById(d.id), reason);
       plantumlUnavailable = true;
       reportUnavailable("diagram-library", { code: "diagram-library", resource: vendors ? null : PLANTUML_URL, message: "図の描画部品を取得できませんでした。" });
       st.errors.push(error.message);
@@ -2043,7 +2060,7 @@
       updateStatus();
       return;
     }
-    for (const d of diagrams) {
+    for (const d of drawable) {
       if (generation !== renderGeneration) return;
       const fig = document.getElementById(d.id);
       if (!fig) continue;

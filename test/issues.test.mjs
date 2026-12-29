@@ -153,6 +153,16 @@ test("図の誤りは、足した配色の行を除いた原稿の行を示す",
   }
 });
 
+test("通常版は従来の図を描画し、従来禁止していた外部読み込みは拒む", async () => {
+  const block = row => "\n\n~~~plantuml\n@startuml\n" + row + "\n@enduml\n~~~";
+  const calls = [];
+  const page = await open(doc("本文" + block("A -> B : [[https://example.test/ 月]]") +
+    block("!includeurl https://example.invalid/part")), { draw(lines) { calls.push(lines); return SVG; } });
+  assert.equal(calls.length, 1);
+  assert.ok(calls[0].includes("A -> B : [[https://example.test/ 月]]"));
+  assert.deepEqual(page.codes(), [["diagram-error", 15]]);
+});
+
 test("図の描画部品と色分けを取得できないときは、資料のエラーに数えない", async () => {
   const page = await open(doc(FENCE.replace("B -> ", "B -> A") + "\n\n```js\n1\n```"), { scripts: "fail", online: false, globals: { hljs: undefined } });
   const { errors, external, status } = page.issues();
