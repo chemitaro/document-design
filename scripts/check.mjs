@@ -1,10 +1,10 @@
 import { isUtf8 } from "node:buffer";
 import { readFile } from "node:fs/promises";
 import marked from "../assets/design-system/vendor/marked.umd.js";
-import { decodeSource } from "./browser-parts.mjs";
 import { createManuscript } from "./manuscript.mjs";
 
-const { validateManuscript } = createManuscript(marked);
+const { readSource, validateManuscript } = createManuscript(marked);
+const javascriptType = /^(?:text|application)\/(?:x-)?(?:java|ecma)script$/;
 
 // 原稿・拡張に必要な要素だけを読む。属性の引用符や script 内の HTML 例を境界にしない。
 export function* elements(html) {
@@ -81,7 +81,14 @@ function swallowedScript(text) {
 function extract(html) {
   const fail = (index, message, fix) => ({ errors: [{ where: "HTML", line: lineAt(html, index), message, fix }] });
   const scripts = new Map();
-  let deferred;
+  const thinScripts = [];
+  let deferred, thinStyle = false, standard = false;
+  function checkOrder(index, attrs) {
+    const source = scripts.get("ds-source");
+    if (!source || index < source.index) return fail(index, "描画スクリプトが先にあります。", "ds-source の後に移してください。");
+    if (scripts.get("ds-extensions")?.index < index) return fail(index, "ds-extensions が先にあります。", "描画スクリプトの後に移してください。");
+    if (attrs.has("async") || attrs.has("defer")) deferred = index;
+  }
   for (const { name, attrs, duplicate, text, index, start, badStart, badEnd } of elements(html)) {
     if (badStart) return fail(index, "script の開始タグが不完全です。", "引用符を対にして、末尾に > を付けてください。");
     if (name === "/script") {
@@ -91,10 +98,16 @@ function extract(html) {
     const id = attrs.get("id");
     const type = attrs.get("type")?.trim().toLowerCase();
     if (badEnd && id === "ds-source") return cutSource(text);
-    if (name === "script" && (id === "ds-runtime" || /(?:^|\/)document-design\.js(?:[?#]|$)/.test(attrs.get("src")))) {
-      if (!scripts.has("ds-source")) return fail(index, "描画スクリプトが先にあります。", "ds-source の後に移してください。");
-      if (scripts.has("ds-extensions")) return fail(index, "ds-extensions が先にあります。", "描画スクリプトの後に移してください。");
-      if (attrs.has("async") || attrs.has("defer")) deferred = index;
+    const src = attrs.get("src");
+    if (name === "link" && (!type || type === "text/css") && attrs.get("href") === "../../../design-system/ds.css" &&
+        attrs.get("rel")?.toLowerCase().split(/\s+/).includes("stylesheet")) thinStyle = true;
+    if (name === "script" && (!type || javascriptType.test(type)) && src === "../../../design-system/ds.js") {
+      thinScripts.push({ index, attrs });
+    }
+    if (name === "script" && (id === "ds-runtime" || /(?:^|\/)document-design\.js(?:[?#]|$)/.test(src))) {
+      standard = true;
+      const issue = checkOrder(index, attrs);
+      if (issue) return issue;
     }
     if (id !== "ds-source" && id !== "ds-extensions") continue;
     if (name !== "script") return fail(index, id + " の要素が違います。", "script 要素を使ってください。");
@@ -108,11 +121,8 @@ function extract(html) {
       return fail(index, "ds-source の種類が違います。", 'type="text/markdown" を指定してください。');
     }
     if (id === "ds-extensions") {
-      if (type && !/^(?:module|(?:text|application)\/(?:x-)?(?:java|ecma)script)$/.test(type)) {
+      if (type && type !== "module" && !javascriptType.test(type)) {
         return fail(index, "ds-extensions の種類が違います。", "JavaScript の拡張には type を付けないでください。");
-      }
-      if (deferred !== undefined) {
-        return fail(deferred, "拡張の実行順が保証されません。", "描画スクリプトから async と defer を外してください。");
       }
     }
     scripts.set(id, { text, start, index });
@@ -122,9 +132,20 @@ function extract(html) {
   }
   const { text, start, index } = scripts.get("ds-source");
   if (swallowedScript(text)) return fail(index, "ds-source の終端が見つかりません。", "次の script の前に </script> を置いてください。");
-  const written = writtenSource(text);
+  // 旧形式の組を両方確認したときだけ切り替える。通常版と単体版は従来の読み方を優先する。
+  const thin = thinStyle && thinScripts.length > 0 && !standard;
+  if (thin) {
+    for (const script of thinScripts) {
+      const issue = checkOrder(script.index, script.attrs);
+      if (issue) return issue;
+    }
+  }
+  if (deferred !== undefined && scripts.has("ds-extensions")) {
+    return fail(deferred, "拡張の実行順が保証されません。", "描画スクリプトから async と defer を外してください。");
+  }
+  const source = readSource(text, thin ? "specdock" : "v1");
   const extensions = scripts.get("ds-extensions")?.text ?? "";
-  return { written, extensions, start: start + text.length - written.length };
+  return { ...source, extensions, start: start + text.length - source.written.length };
 }
 
 function inspect(file, bytes) {
@@ -143,11 +164,9 @@ function inspect(file, bytes) {
   }
   if (input.errors) return input;
   // 表示側と同じく、前置きの前の空行は構文解析でだけ除き、診断時に数え直す。
-  const { written, extensions } = input;
-  const content = written.replace(/^\s*\n/, "");
-  const offset = lineAt(written, written.length - content.length) - 1;
-  const markdown = html ? decodeSource(content) : content;
-  const result = validateManuscript(markdown, { rawSource: html ? content : undefined, extensions });
+  const markdown = input.markdown ?? text.replace(/^\s*\n/, "");
+  const offset = input.offset ?? lineAt(text, text.length - markdown.length) - 1;
+  const result = validateManuscript(markdown, { rawSource: input.encoded, extensions: input.extensions });
   return { ...result, offset };
 }
 

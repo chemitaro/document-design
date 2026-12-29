@@ -1,5 +1,10 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import marked from "../assets/design-system/vendor/marked.umd.js";
 import { createManuscript } from "../scripts/manuscript.mjs";
 import { encodeSource } from "../scripts/browser-parts.mjs";
@@ -96,4 +101,101 @@ test("parseAttrs keeps quoted words, labels and flags and validation still repor
   assert.deepEqual(check('details open "春 夏"の記録').errors, []);
   assert.ok(check("decision " + repeated).errors.some(e => e.code === "duplicate-attribute" && e.line === 5));
   assert.ok(check('details "月"open').errors.some(e => e.code === "arguments" && e.line === 5));
+});
+
+const cli = fileURLToPath(new URL("../scripts/explanatory-html.mjs", import.meta.url));
+const css = '<link rel="stylesheet" href="../../../design-system/ds.css">';
+const js = '<script src="../../../design-system/ds.js"></script>';
+const source = text => '<script type="text/markdown" id="ds-source">\n' + text + "\n</script>";
+
+function checker(t) {
+  const cwd = mkdtempSync(join(tmpdir(), "source-check-"));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  return html => {
+    const file = join(cwd, "guide.html");
+    writeFileSync(file, html);
+    const { status, stdout, stderr, error } = spawnSync(process.execPath, [cli, "check", file], {
+      cwd, encoding: "utf8", timeout: 10_000,
+    });
+    assert.ifError(error);
+    assert.ok(readFileSync(file).equals(Buffer.from(html)));
+    return { status, stdout, stderr };
+  };
+}
+
+test("check selects the thin reader only for the exact stylesheet and script pair", t => {
+  const check = checker(t);
+  const page = source(front + ":term[<\\!--]");
+  const term = html => {
+    const { status, stdout, stderr } = check(html);
+    assert.equal(status, 1);
+    assert.equal(stdout, "");
+    assert.match(stderr, /^原稿 5行目　用語「.*」.*glossary.*\n$/);
+    return stderr.match(/用語「(.*)」/)[1];
+  };
+  assert.equal(term([css, page, js].join("\n")), "<\\!--");
+  assert.equal(term(css.replace('rel="stylesheet"', "REL='stylesheet'") + page + js.replace("src=", "SRC = ")), "<\\!--");
+  for (const html of [
+    page + js, css + page, css.replace("stylesheet", "preload") + page + js,
+    css + page + js.replace("ds.js", "ds.js?copy"), css.replace("../", "") + page + js,
+    "<!-- " + css + " -->" + page + js, css + page + "<template>" + js + "</template>",
+    source(front + ":term[<\\!--]\n\n~~~html\n" + css + "\n~~~") + js,
+    css + page + js + '<script src="document-design.js"></script>',
+    css + page + '<script id="ds-runtime">throw Error()</script>' + js,
+  ]) assert.equal(term(html), "<!--");
+});
+
+test("thin pages check script order at the HTML line without running the extension", t => {
+  const check = checker(t);
+  const page = source(front + ":::leaf\n本文\n:::");
+  const ext = '<script id="ds-extensions">throw Error("実行禁止"); DS.component("leaf", () => "");</script>';
+  const html = parts => "\uFEFF" + parts.join("\n").replaceAll("\n", "\r\n");
+  const ok = { status: 0, stdout: "OK\n", stderr: "" };
+  assert.deepEqual(check(html([css, page, js, ext])), ok);
+  for (const [parts, pattern] of [
+    [[css, js, page, ext], /^HTML 2行目　.*ds-source.*後.*\n$/],
+    [[css, page, ext, js], /^HTML 12行目　.*ds-extensions.*後.*\n$/],
+    [[css, page, js.replace("src", "defer src"), ext], /^HTML 11行目　.*defer.*外.*\n$/],
+    [[css, page, js.replace("src", "async src"), ext], /^HTML 11行目　.*async.*外.*\n$/],
+  ]) {
+    const result = check(html(parts));
+    assert.equal(result.status, 1);
+    assert.equal(result.stdout, "");
+    assert.match(result.stderr, pattern);
+  }
+  assert.deepEqual(check(html([js, page, ext])), ok);
+});
+
+test("a data script or non-CSS link cannot activate legacy decoding", t => {
+  const check = checker(t);
+  const page = source(front + ":term[<\\\\/script]");
+  for (const html of [
+    css + page + js.replace("src", 'type="text/plain" src'),
+    css.replace("href", 'type="text/plain" href') + page + js,
+  ]) {
+    const result = check(html);
+    assert.equal(result.status, 1);
+    assert.equal(result.stdout, "");
+    assert.ok(result.stderr.startsWith("原稿 5行目　用語「<\\/script」"), result.stderr);
+  }
+  const active = css.replace("href", 'type="text/css" href') + page + js.replace("src", 'type="text/javascript" src');
+  assert.ok(check(active).stderr.startsWith("原稿 5行目　用語「<\\\\/script」"));
+});
+
+test("thin pages keep raw comment, script and diagram errors on the original manuscript rows", t => {
+  const check = checker(t);
+  const page = text => "\uFEFF" + [css, source("\n\n" + front + text), js].join("\n").replaceAll("\n", "\r\n");
+  const safe = "~~~html\n<!\\-- <script> <\\/ScRiPt> -->\n~~~";
+  assert.deepEqual(check(page(safe)), { status: 0, stdout: "OK\n", stderr: "" });
+  for (const [body, pattern] of [
+    ["<!-- 原稿の印 -->\n<!-- 説明 -->", /^原稿 7行目　.*<\\!--.*\n原稿 8行目　.*<\\!--.*\n$/],
+    ["~~~html\n</script>\n~~~", /^原稿 8行目　.*<\\\/script.*\n$/],
+    ["~~~puml\n@startuml\ntitle 月の記録\n!include example.puml\n@enduml\n~~~", /^原稿 10行目　.*include.*\n$/],
+    ["\0", /^原稿 7行目　.*UTF-8.*\n$/],
+  ]) {
+    const result = check(page(body));
+    assert.equal(result.status, 1);
+    assert.equal(result.stdout, "");
+    assert.match(result.stderr, pattern);
+  }
 });
