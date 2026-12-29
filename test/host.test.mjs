@@ -11,13 +11,34 @@ const manual = assembleRuntime(template, { manual: true });
 const marked = read("vendor/marked.umd.js");
 const source = body => '<script type="text/markdown" id="ds-source">\n---\ntitle: 観察\n---\n\n' + body + '\n</script>';
 
-function host(body = "本文", { head = "", ...options } = {}) {
+function host(body = "本文", { head = "", script = el => el.onerror(), ...options } = {}) {
   const page = createPage(`<html><head>${head}</head><body>${source(body)}</body></html>`, options);
+  const append = page.document.head.append.bind(page.document.head);
+  page.document.head.append = (...items) => {
+    append(...items);
+    for (const el of items) if (el.localName === "script") queueMicrotask(() => script(el, page));
+  };
   vm.createContext(page.context);
   page.run = script => vm.runInContext(script, page.context);
   page.finish = () => { page.ready(); page.load(); };
   return page;
 }
+
+test("duplicate id messages and their targets count leading blank lines exactly once", async () => {
+  const figure = "~~~plantuml id=moon\n@startuml\nA -> B\n@enduml\n~~~";
+  for (const sourceFormat of ["v1", "specdock"]) {
+    const page = host(figure + "\n\n" + figure);
+    const node = page.document.getElementById("ds-source");
+    node.textContent = ("\n\n" + node.textContent).replaceAll("\n", "\r\n");
+    page.run(manual);
+    page.run(marked);
+    page.finish();
+    const report = await page.context.DS.start({ sourceFormat });
+    const duplicate = report.errors.find(error => error.code === "duplicate-id");
+    assert.equal(duplicate.line, 13);
+    assert.match(duplicate.message, /「moon」は7行目/);
+  }
+});
 
 test("manual startup registers synchronously, waits for dependencies and renders once", async () => {
   const page = host(":::leaf\n本文\n:::", { url: "https://example.test/doc?theme=dark" });

@@ -166,7 +166,7 @@ function inspect(file, bytes) {
   // 表示側と同じく、前置きの前の空行は構文解析でだけ除き、診断時に数え直す。
   const markdown = input.markdown ?? text.replace(/^\s*\n/, "");
   const offset = input.offset ?? lineAt(text, text.length - markdown.length) - 1;
-  const result = validateManuscript(markdown, { rawSource: input.encoded, extensions: input.extensions });
+  const result = validateManuscript(markdown, { rawSource: input.encoded, extensions: input.extensions, lineOffset: offset });
   return { ...result, offset };
 }
 

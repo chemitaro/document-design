@@ -316,7 +316,9 @@ export function createManuscript(marked) {
     }
     function declare(id, line) {
       if (declared.has(id)) {
-        report("duplicate-id", line, "id「" + id + "」は" + declared.get(id) + "行目で使われています。", "別の id を指定し、対応する参照も直してください。");
+        // 呼び出し側が補正する位置情報と異なり、文中の行番号はここで原稿に合わせる。
+        const first = declared.get(id) + (options.lineOffset ?? 0);
+        report("duplicate-id", line, "id「" + id + "」は" + first + "行目で使われています。", "別の id を指定し、対応する参照も直してください。");
       } else declared.set(id, line);
     }
     function link(href, line) {

@@ -2652,7 +2652,9 @@
   function checkManuscript(text, raw, offset) {
     if (!syntax) return [];
     try {
-      const result = syntax.validateManuscript(text, { fragment: false, blocks: blockComponents.keys(), inlines: inlineComponents.keys(), rawSource: raw });
+      const result = syntax.validateManuscript(text, {
+        fragment: false, blocks: blockComponents.keys(), inlines: inlineComponents.keys(), rawSource: raw, lineOffset: offset
+      });
       result.errors.forEach(({ code, line, message, fix }, i) => {
         found.set(`manuscript:${i}`, { code, line: line + offset, message, fix, manuscript: true });
       });

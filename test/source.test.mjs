@@ -111,14 +111,14 @@ const source = text => '<script type="text/markdown" id="ds-source">\n' + text +
 function checker(t) {
   const cwd = mkdtempSync(join(tmpdir(), "source-check-"));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
-  return html => {
-    const file = join(cwd, "guide.html");
-    writeFileSync(file, html);
+  return (content, name = "guide.html") => {
+    const file = join(cwd, name);
+    writeFileSync(file, content);
     const { status, stdout, stderr, error } = spawnSync(process.execPath, [cli, "check", file], {
       cwd, encoding: "utf8", timeout: 10_000,
     });
     assert.ifError(error);
-    assert.ok(readFileSync(file).equals(Buffer.from(html)));
+    assert.ok(readFileSync(file).equals(Buffer.from(content)));
     return { status, stdout, stderr };
   };
 }
@@ -198,4 +198,25 @@ test("thin pages keep raw comment, script and diagram errors on the original man
     assert.equal(result.stdout, "");
     assert.match(result.stderr, pattern);
   }
+});
+
+test("duplicate id messages include leading rows without shifting the returned locations", t => {
+  const diagram = "~~~plantuml id=moon\n@startuml\n!include local.puml\n@enduml\n~~~";
+  const text = front + diagram + "\n\n" + diagram;
+  const original = manuscript.validateManuscript(text);
+  const shifted = manuscript.validateManuscript(text, { lineOffset: 2 });
+  assert.deepEqual(shifted.errors.map(e => [e.code, e.line]), [["duplicate-id", 11]]);
+  assert.deepEqual(shifted.diagrams.map(d => [d.fenceLine, d.line, d.endLine]), [[5, 6, 9], [11, 12, 15]]);
+  assert.deepEqual(shifted.components, original.components);
+  assert.match(original.errors[0].message, /「moon」は5行目/);
+  assert.match(shifted.errors[0].message, /「moon」は7行目/);
+
+  const check = checker(t);
+  const written = "\n\n" + text;
+  const result = check(written, "guide.md");
+  assert.equal(result.status, 1);
+  assert.equal(result.stdout, "");
+  assert.match(result.stderr, /^原稿 9行目　.*include.*\n原稿 13行目　.*「moon」は7行目.*\n原稿 15行目　.*include.*\n$/);
+  assert.deepEqual(check(source(written)), result);
+  assert.deepEqual(check((css + source(written) + js).replaceAll("\n", "\r\n")), result);
 });
