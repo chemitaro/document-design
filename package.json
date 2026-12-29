@@ -1,0 +1,31 @@
+{
+  "name": "document-design",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Markdown からデザイン部品を内包する説明資料を作成し、図とレイアウトを検証する CLI",
+  "license": "MIT",
+  "engines": {
+    "node": ">=24.2.0"
+  },
+  "bin": {
+    "document-design": "scripts/explanatory-html.mjs"
+  },
+  "files": [
+    "scripts/explanatory-html.mjs",
+    "scripts/validate-plantuml-html.mjs",
+    "assets/document-skeleton.md",
+    "assets/design-system/ds.css",
+    "assets/design-system/ds.js",
+    "assets/design-system/vendor/marked.umd.js",
+    "assets/design-system/vendor/marked.LICENSE.md",
+    "docs/components.md",
+    "docs/diagrams.md",
+    "examples/minimal.md",
+    "LICENSE",
+    "THIRD_PARTY_NOTICES.md",
+    "README.md"
+  ],
+  "scripts": {
+    "test": "node --test test/cli.test.mjs"
+  }
+}
