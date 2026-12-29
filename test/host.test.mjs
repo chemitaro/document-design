@@ -22,6 +22,10 @@ function host(body = "本文", { head = "", script = el => el.onerror(), ...opti
   page.document.head.append = (...items) => {
     append(...items);
     for (const el of items) if (el.localName === "script") queueMicrotask(() => script(el, page));
+    for (const el of items) if (el.localName === "link") setImmediate(() => {
+      el.sheet = {};
+      el.onload?.();
+    });
   };
   vm.createContext(page.context);
   page.run = script => vm.runInContext(script, page.context);
@@ -231,6 +235,37 @@ test("invalid local bases and unverified or redirected responses cannot select a
     assert.equal(page.executed.length, 0);
     assert.ok(page.requests.every(r => r.url.startsWith("https://example.test/files/")));
     assert.equal(page.blobs.size, 0);
+  }
+});
+
+test("only explicit CDN permission allows fixed fallbacks and the web font", async () => {
+  for (const scenario of ["local", "partial", "origin", "unavailable"]) {
+    const page = libraryPage({ failure(request) {
+      if (scenario === "unavailable" || (scenario === "partial" && request.url.endsWith("/files/plantuml/1.2026.6/plantuml.js"))) {
+        throw new TypeError("integrity");
+      }
+    } });
+    const result = await page.context.DS.start({ network: "cdn", vendorBase: scenario === "origin" ? undefined : "/files/" });
+    const from = page.context.__dsState.vendor;
+    assert.equal(from.hljs, scenario === "origin" ? "cdn" : scenario === "unavailable" ? null : "local");
+    assert.equal(from.plantuml, scenario === "local" ? "local" : scenario === "unavailable" ? null : "cdn");
+    assert.equal(result.errors.length, 0);
+    assert.equal(result.external.length, scenario === "unavailable" ? 2 : 0);
+    assert.equal(page.blobs.size, 0);
+    const link = page.document.querySelector('link[rel="stylesheet"]');
+    assert.equal(link.getAttribute("href"), "https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap");
+    const cdn = page.requests.filter(r => r.mode === "cors");
+    assert.deepEqual(cdn.map(r => r.url).sort(), [
+      ...(["origin", "unavailable"].includes(scenario) ? ["https://unpkg.com/@highlightjs/cdn-assets@11.11.1/highlight.min.js"] : []),
+      ...(scenario !== "local" ? ["https://unpkg.com/@plantuml/core@1.2026.6/viz-global.js"] : []),
+      ...(["origin", "partial"].includes(scenario) ? ["https://unpkg.com/@plantuml/core@1.2026.6/plantuml.js"] : [])
+    ].sort());
+    assert.ok(cdn.every(r => r.redirect === "error" && r.credentials === "omit" && r.integrity.startsWith("sha256-")));
+    if (scenario === "partial") {
+      assert.equal(page.executed.length, 3);
+      const sequence = page.requests.filter(r => r.url.includes("plantuml")).map(r => r.mode);
+      assert.deepEqual(sequence, ["same-origin", "same-origin", "cors", "cors"]);
+    }
   }
 });
 

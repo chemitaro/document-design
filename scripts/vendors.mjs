@@ -1,5 +1,5 @@
 // 組み込み用の描画本体に関数のまま挿入する。原稿やページの meta は設定に使わない。
-export function createVendors({ plantuml, network, vendorBase }, vendor, { loadScript, loadModule }) {
+export function createVendors({ plantuml, network, vendorBase }, vendor, { loadScript, loadModule, cdn }) {
   const integrity = {
     "highlight.min.js": "sha256-xKOZ3W9Ii8l6NUbjR2dHs+cUyZxXuUcxVMb7jSWbk4E=",
     "viz-global.js": "sha256-/Gyi3oPdTj/Kln1SFBInd4kKXNGrEBEVofcW/ITm3F4=",
@@ -15,15 +15,16 @@ export function createVendors({ plantuml, network, vendorBase }, vendor, { loadS
       if (/^https?:$/.test(page.protocol) && url.origin === page.origin && !url.username && !url.password) return url.href;
     } catch { /* 利用できないパスからは読み込まない */ }
   }
-  const local = network === "local" ? localDirectory(vendorBase) : null;
+  const allowCDN = network === "cdn";
+  const local = network === "local" || allowCDN ? localDirectory(vendorBase) : null;
   const directories = { hljs: "highlightjs/11.11.1/", plantuml: "plantuml/1.2026.6/" };
 
   // HTTP で Web Crypto がない時も、取得したバイトを Fetch の integrity で照合する。
   // 同じ URL を script でもう一度取りに行くと内容が変わり得るため、そのバイトだけを実行する。
-  async function checked(base, file) {
+  async function checked({ base, mode }, file) {
     const url = new URL(file, base).href;
     const request = new Request(url, {
-      mode: "same-origin", credentials: "omit", redirect: "error", referrerPolicy: "no-referrer",
+      mode, credentials: "omit", redirect: "error", referrerPolicy: "no-referrer",
       integrity: integrity[file], signal: AbortSignal.timeout(10000)
     });
     if (!request.integrity || request.integrity !== integrity[file] || request.redirect !== "error") {
@@ -39,14 +40,23 @@ export function createVendors({ plantuml, network, vendorBase }, vendor, { loadS
     finally { URL.revokeObjectURL(url); }
   }
   async function load(kind, run) {
-    if (!local) throw new Error("部品の取得先がありません。");
-    const result = await run(local + directories[kind]);
-    vendor[kind] = "local";
+    if (local) {
+      try {
+        const result = await run({ base: local + directories[kind], mode: "same-origin" });
+        vendor[kind] = "local";
+        return result;
+      } catch (error) {
+        if (!allowCDN) throw error;
+      }
+    }
+    if (!allowCDN) throw new Error("部品の取得先がありません。");
+    const result = await run({ base: cdn[kind], mode: "cors" });
+    vendor[kind] = "cdn";
     return result;
   }
   const canHighlight = () => typeof window.hljs?.getLanguage === "function" && typeof window.hljs?.highlight === "function";
   return {
-    fonts: false,
+    fonts: allowCDN,
     async highlight() {
       if (canHighlight()) { vendor.hljs = "embedded"; return; }
       await load("hljs", async base => {

@@ -6,6 +6,7 @@
   if (window.__dsState || (assembly.manual && window.__dsBrowserLoaded)) return;
   let syntax;
   let vendors;
+  let fontReady;
 
   const VERSION = "1.1.1";
   const PLANTUML_URL = "https://unpkg.com/@plantuml/core@1.2026.6";
@@ -2044,7 +2045,11 @@
     if (!drawable.length) { st.completed = true; if (!assembly.manual) state.completed = true; updateStatus(); return; }
     // 図の文字幅を正しく測るため、UDフォントの読み込みを待ってから描画する
     if ((!vendors || vendors.fonts) && document.fonts?.load) {
-      await Promise.race([document.fonts.load(`14px "${PLANTUML_SKIN.font}"`), new Promise(r => setTimeout(r, 3000))]).catch(() => {});
+      let timer;
+      await Promise.race([
+        document.fonts.load(`14px "${PLANTUML_SKIN.font}"`),
+        new Promise(resolve => { timer = setTimeout(resolve, 3000); })
+      ]).catch(() => {}).finally(() => clearTimeout(timer));
     }
     let mod;
     try {
@@ -2797,6 +2802,7 @@
       for (const face of e.fontfaces ?? []) reportUnavailable(`font:${face.family}`, { code: "font", resource: face.family, message: "書体を取得できませんでした。" });
     });
     const settle = async () => {
+      if (fontReady) await fontReady;
       for (const link of document.head.querySelectorAll('link[rel~="stylesheet"]')) {
         if (!link.sheet && !link.disabled) reportUnavailable(`style:${link.href}`, { code: "stylesheet", resource: link.href, message: "書体または書式を取得できませんでした。" });
       }
@@ -3069,7 +3075,20 @@
     )) throw new Error("window.DSCode のコード表示・コピー機能がありません。");
     if (!document.getElementById("ds-source")) throw new Error("ds-source がありません。");
     syntax = assembly.createManuscript(window.marked);
-    vendors = assembly.createVendors(options, state.vendor, { loadScript, loadModule: url => import(url) });
+    vendors = assembly.createVendors(options, state.vendor, {
+      loadScript, loadModule: url => import(url), cdn: { hljs: HLJS_URL, plantuml: PLANTUML_URL + "/" }
+    });
+    if (vendors.fonts) {
+      const link = document.createElement("link");
+      link.setAttribute("rel", "stylesheet");
+      link.setAttribute("href", assembly.fontUrl);
+      // ページの load 後に起動しても、追加直後の書体を取得失敗としない。
+      fontReady = new Promise(resolve => {
+        const timer = setTimeout(resolve, 10000);
+        link.onload = link.onerror = () => { clearTimeout(timer); resolve(); };
+      });
+      document.head.append(link);
+    }
     sourceFormat = format;
     codeTools = code === true ? window.DSCode : null;
   }

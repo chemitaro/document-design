@@ -10,6 +10,7 @@ export function assembleRuntime(source, { manual = false } = {}) {
     throw new Error("ds.js の manuscript 挿入位置が1か所ではありません");
   }
   const host = manual === true ? `
+  assembly.fontUrl = ${JSON.stringify(FONT_URL)};
   assembly.createVendors = ${createVendors};
   assembly.diagram = (${createDiagramTools})();` : "";
   return source.replace(marker, () => `assembly.manual = ${manual === true};${host}
