@@ -271,6 +271,24 @@ test("only explicit CDN permission allows fixed fallbacks and the web font", asy
   }
 });
 
+test("literal labels, comments and escaped icons do not need optional assets", async () => {
+  const plain = [
+    "A -> B : left <: right <&", "A -> B : <:smile <&home", "A -> B : ~<&home> ~<:smile:>",
+    "A -> B : <&home;> <:smile: >", "A -> B : ~~~<&home>", "' <:smile:>", "  ' <&home>",
+    "A -> B : label /' <&home> '/", "/'", "<:smile:>", "'/"
+  ].join("\n");
+  const tagged = ["~~<&home>", "~~~~<:smile:>", "label ' <&home>", "<#green:smile:{scale=1.5}>", "<:SMILE:>"];
+  const body = [drawing.replace("A -> B", plain),
+    ...tagged.map(text => drawing.replace("A -> B", "A -> B : " + text))].join("\n\n");
+  const page = libraryPage({ body });
+  const result = await page.context.DS.start({ plantuml: { renderToString(_, ok) { ok(svg); } } });
+  assert.deepEqual(page.requests, []);
+  assert.equal(result.errors.length, 0);
+  assert.equal(result.external.length, tagged.length);
+  assert.deepEqual(page.document.querySelectorAll(".ds-diagram").map(el => el.dataset.status),
+    ["success", ...tagged.map(() => "error")]);
+});
+
 test("only diagrams using optional icons fetch the pinned assets, once and before rendering", async () => {
   const icons = drawing.replace("A -> B", "A -> B : <#blue:smile:> <&home>");
   const page = libraryPage({ body: [drawing, icons, icons].join("\n\n") });

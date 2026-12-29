@@ -64,12 +64,17 @@ export function createDiagramTools() {
     return { body, numbers, kind, line: line + first };
   }
 
-  // 1.2026.6 が必要に応じて読む二つの素材。配色の追加前に継続行をつなぐ。
+  // 1.2026.6 の絵文字とアイコンの表記。コメント、~ で保護した記号、未完のラベルは含めない。
   function assets(lines) {
-    const text = lines.join("\n").replace(/\\[ \t]*\n[ \t]*/g, "");
+    const text = lines.join("\n").replace(/^[ \t]*'.*$|\/'[\s\S]*?'\//gm, "")
+      .replace(/~~/g, "").replace(/~</g, "");
+    const tag = /<(?:#\w+)?(:[0-9a-z][0-9_a-z]*:|&[-\w]+)[{,]?(?:(?:scale=|\*)[0-9.]+)?(?:,?color[= :](?:#[0-9a-f]{1,8}|\w+))?\}?>/gi;
     const names = [];
-    if (/<(?:#\w+)?:/.test(text)) names.push("emoji.js");
-    if (/<(?:#\w+)?&/.test(text)) names.push("openiconic.js");
+    for (const [, symbol] of text.matchAll(tag)) {
+      const name = symbol[0] === ":" ? "emoji.js" : "openiconic.js";
+      if (!names.includes(name)) names.push(name);
+      if (names.length === 2) break;
+    }
     return names;
   }
 
