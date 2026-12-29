@@ -139,6 +139,101 @@ test("host keeps drawing valid diagrams and restores line numbers after title an
   assert.equal(page.context.__plantumlDocumentState.rendered, 1);
 });
 
+
+// fetch と blob URL の受け渡しだけを模擬し、外部の JS は実行しない。
+function libraryPage({ body = sample, failure, url, ...globals } = {}) {
+  const requests = [], executed = [], blobs = new Map();
+  class LocalURL extends URL {
+    static createObjectURL(blob) {
+      const url = "blob:fixture-" + (executed.length + 1);
+      blobs.set(url, blob);
+      return url;
+    }
+    static revokeObjectURL(url) { blobs.delete(url); }
+  }
+  async function run(url) {
+    const name = await blobs.get(url).text();
+    executed.push(name);
+    if (name === "highlight.min.js") page.context.hljs = highlighter;
+    if (name === "viz-global.js") page.context.Viz = { instance() {} };
+    if (name === "plantuml.js") return { renderToString: (_, ok) => ok(svg) };
+  }
+  const page = host(body, {
+    head: '<base href="https://other.test/"><meta name="ds-vendor-base" content="https://other.test/">',
+    url, script(el) { run(el.src).then(el.onload, el.onerror); },
+    globals: {
+      Blob, Request, URL: LocalURL, crypto: undefined, loadModule: run,
+      async fetch(input, init) {
+        const request = new Request(input, init);
+        requests.push(request);
+        const file = new URL(request.url).pathname.split("/").at(-1);
+        const response = { ok: true, url: request.url, redirected: false, arrayBuffer: () => new Blob([file]).arrayBuffer() };
+        return failure?.(request, response) ?? response;
+      },
+      ...globals
+    }
+  });
+  page.run(manual.replace("import(url)", "window.loadModule(url)"));
+  page.run(marked);
+  page.finish();
+  return { ...page, requests, executed, blobs };
+}
+
+test("local libraries use the page origin, pinned bytes and revocable URLs, with no font or CDN request", async () => {
+  const page = libraryPage({ url: "http://example.test:8080/guide/page" });
+  const report = await page.context.DS.start({ network: "local", vendorBase: "static/" });
+  assert.equal(report.external.length, 0);
+  assert.equal(report.status, "ok");
+  const pins = {
+    "highlightjs/11.11.1/highlight.min.js": "xKOZ3W9Ii8l6NUbjR2dHs+cUyZxXuUcxVMb7jSWbk4E=",
+    "plantuml/1.2026.6/viz-global.js": "/Gyi3oPdTj/Kln1SFBInd4kKXNGrEBEVofcW/ITm3F4=",
+    "plantuml/1.2026.6/plantuml.js": "h7jHTBuVIO5ln00sjeFq4ZyfITZYVqU9B2ao+mArJNg="
+  };
+  const base = "http://example.test:8080/guide/static/";
+  assert.deepEqual(page.requests.map(r => r.url).sort(), Object.keys(pins).map(file => base + file).sort());
+  for (const request of page.requests) {
+    assert.equal(request.mode, "same-origin");
+    assert.equal(request.redirect, "error");
+    assert.equal(request.credentials, "omit");
+    assert.equal(request.integrity, "sha256-" + pins[request.url.slice(base.length)]);
+  }
+  assert.equal(page.document.head.querySelector("link"), null);
+  assert.deepEqual(page.executed.filter(name => name !== "highlight.min.js"), ["viz-global.js", "plantuml.js"]);
+  assert.equal(page.blobs.size, 0);
+  assert.equal(page.context.__dsState.vendor.hljs, "local");
+  assert.equal(page.context.__dsState.vendor.plantuml, "local");
+  assert.equal(page.document.querySelector(".ds-diagram svg").textContent, "月");
+});
+
+test("invalid local bases and unverified or redirected responses cannot select another source", async () => {
+  const values = [undefined, null, {}, "https://other.test/", "https://example.test:8000/",
+    "//other.test/", "/unsafe\\dir/", "file:///mock/", "data:,/", "https://example.test/?dir=/",
+    "no-slash", "http://example.test/", "https:missing-slashes/", "/bad%zz/"];
+  await Promise.all(values.map(async vendorBase => {
+    const page = libraryPage({ body: drawing });
+    const result = await page.context.DS.start({ network: "local", vendorBase });
+    assert.equal(page.requests.length, 0);
+    assert.equal(page.executed.length, 0);
+    assert.equal(result.external[0].code, "diagram-library");
+  }));
+  for (const options of [
+    { url: "file:///guide/page.html" }, { Request: undefined },
+    { Request: class { integrity = ""; } },
+    { failure() { throw new TypeError("integrity"); } },
+    { failure: () => ({ ok: false }) },
+    { failure: (_, response) => ({ ...response, redirected: true }) },
+    { failure: (_, response) => ({ ...response, url: "https://other.test/file.js" }) }
+  ]) {
+    const page = libraryPage(options);
+    const result = await page.context.DS.start({ network: "local", vendorBase: "/files/" });
+    assert.equal(result.errors.length, 0);
+    assert.equal(result.external.length, 2);
+    assert.equal(page.executed.length, 0);
+    assert.ok(page.requests.every(r => r.url.startsWith("https://example.test/files/")));
+    assert.equal(page.blobs.size, 0);
+  }
+});
+
 test("manual startup registers synchronously, waits for dependencies and renders once", async () => {
   const page = host(":::leaf\n本文\n:::", { url: "https://example.test/doc?theme=dark" });
   const { document, context } = page;

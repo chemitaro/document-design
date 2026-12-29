@@ -3069,7 +3069,7 @@
     )) throw new Error("window.DSCode のコード表示・コピー機能がありません。");
     if (!document.getElementById("ds-source")) throw new Error("ds-source がありません。");
     syntax = assembly.createManuscript(window.marked);
-    vendors = assembly.createVendors(options, state.vendor);
+    vendors = assembly.createVendors(options, state.vendor, { loadScript, loadModule: url => import(url) });
     sourceFormat = format;
     codeTools = code === true ? window.DSCode : null;
   }
