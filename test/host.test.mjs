@@ -452,6 +452,64 @@ test("an early host waits for the DOM even with Marked already loaded", async ()
   assert.equal((await result).manuscript, "checked");
 });
 
+test("code copy confirms the clicked button after async success, then restores its label", async () => {
+  for (const runtime of [manual, assembleRuntime(template)]) {
+    const page = host("~~~text\n月 < 星\n次の行\n~~~\n\n~~~text\n別の欄\n~~~");
+    const { context, document } = page;
+    page.run(marked);
+    page.run(runtime);
+    page.finish();
+    if (runtime === manual) await context.DS.start();
+
+    const copied = [];
+    const pending = Promise.withResolvers();
+    context.navigator.clipboard = { writeText(text) { copied.push(text); return pending.promise; } };
+    const timers = [];
+    context.setTimeout = fn => timers.push(fn);
+    const [button, other] = document.querySelectorAll("figure.ds-code .ds-code__copy");
+    const label = button.querySelector("span");
+    const clickLabel = () => {
+      const event = new Event("click", { bubbles: true });
+      label.dispatchEvent(event);
+      event.currentTarget = null; // ブラウザではイベントの配送後に参照が消える。
+    };
+    clickLabel();
+    assert.deepEqual(copied, ["月 < 星\n次の行"]);
+    assert.equal(label.textContent, "コピー");
+    pending.resolve();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(button.dataset.copied, "true");
+    assert.equal(label.textContent, "コピーしました");
+    assert.equal(other.querySelector("span").textContent, "コピー");
+    clickLabel();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(copied, ["月 < 星\n次の行", "月 < 星\n次の行"]);
+    assert.equal(label.textContent, "コピーしました");
+    for (const restore of timers) restore();
+    assert.equal(button.dataset.copied, "false");
+    assert.equal(label.textContent, "コピー");
+  }
+});
+
+test("code copy leaves the label alone if both clipboard methods fail", async () => {
+  const page = host("~~~text\n月\n~~~");
+  const { context, document } = page;
+  page.run(manual);
+  page.run(marked);
+  page.finish();
+  await context.DS.start();
+  const attempts = [];
+  context.navigator.clipboard = { async writeText(text) { attempts.push(text); throw new Error("denied"); } };
+  document.execCommand = command => { attempts.push(command); return false; };
+  const button = document.querySelector("figure.ds-code .ds-code__copy");
+  button.click();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(attempts, ["月", "copy"]);
+  assert.notEqual(button.dataset.copied, "true");
+  assert.equal(button.querySelector("span").textContent, "コピー");
+  assert.equal(document.querySelector("textarea"), null);
+});
+
 test("only a host asking for DSCode uses its code frame, hydration and copy tools", async () => {
   const page = host("~~~js ln hl=1\nlet n = 1;\n~~~\n\n:::example\nleaf\n:::");
   const { context, document } = page;

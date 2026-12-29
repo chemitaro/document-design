@@ -1185,8 +1185,9 @@
   DS.hydrate("code", fig => {
     if (codeTools) return codeTools.hydrate(fig);
     fig.querySelector(".ds-code__copy")?.addEventListener("click", async e => {
+      const button = e.currentTarget;
       const raw = fig.querySelector(".ds-code__raw").content.textContent;
-      if (await copyText(raw)) flashCopied(e.currentTarget);
+      if (await copyText(raw) && button.dataset.copied !== "true") flashCopied(button);
     });
   });
 

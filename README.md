@@ -231,16 +231,17 @@ npx 'github:chemitaro/document-design#v1.2.0' check guide.html
 ### GitHub Pages の固定版
 
 ```html
-<script src="https://chemitaro.github.io/document-design/v1.2.0/document-design.js" integrity="sha384-CBngQDZa8mhG4TRz1MLdDdfQgFoWIw4n8Lqy39d+PMc9dkMi1VI5tUkon04+dVjg" crossorigin="anonymous"></script>
+<script src="https://chemitaro.github.io/document-design/v1.2.0/document-design.js" integrity="sha384-P0euwv9OdOr/I3McsEXBWHOujnCv6h7K6KH52iuuAUjutqoIEBDyXp6T1RjkyFd1" crossorigin="anonymous"></script>
 ```
 
 ### jsDelivr から GitHub のタグを指定する場合
 
 ```html
-<script src="https://cdn.jsdelivr.net/gh/chemitaro/document-design@v1.2.0/docs/v1.2.0/document-design.js" integrity="sha384-CBngQDZa8mhG4TRz1MLdDdfQgFoWIw4n8Lqy39d+PMc9dkMi1VI5tUkon04+dVjg" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/gh/chemitaro/document-design@v1.2.0/docs/v1.2.0/document-design.js" integrity="sha384-P0euwv9OdOr/I3McsEXBWHOujnCv6h7K6KH52iuuAUjutqoIEBDyXp6T1RjkyFd1" crossorigin="anonymous"></script>
 ```
 
 固定版はファイルの内容を変えずに保持し、修正には新しい版を使います。以前の `v1.0.0`、`v1.1.0`、`v1.1.1` も、同じ URL から同じ内容の描画スクリプトを引き続き使えます。書き間違いの一覧は `v1.1.0` からの機能です。新しい版へ移すときは、URL と `integrity` を組で置き換えます。`integrity` は受信したスクリプトのバイトを確認します。別オリジンでは配信元の CORS 対応が必要です。不一致や通信エラーのときは、原稿表示に戻ります。更新される `v1` はこの固定ハッシュを付けません。後から取得する図のライブラリや書体、原稿の内容はこの検査の範囲外です。
+`v1.2.0` では、コードブロックのコピーのボタンを押してコピーできても「コピーしました」と表示されない問題を直しました。
 
 ## 接続先と扱える資料
 

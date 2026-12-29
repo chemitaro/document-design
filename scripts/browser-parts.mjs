@@ -42,7 +42,7 @@ ${encodeSource(markdown.replace(/\s+$/, ""))}
 
 // 通常版は同じ URL で後方互換の更新を受ける。固定版ではバイトの一致も要求する。
 // 数値版は対応する URL とハッシュの組で許可する。公開済みの組は保持する。
-export const PIN = "sha384-CBngQDZa8mhG4TRz1MLdDdfQgFoWIw4n8Lqy39d+PMc9dkMi1VI5tUkon04+dVjg";
+export const PIN = "sha384-P0euwv9OdOr/I3McsEXBWHOujnCv6h7K6KH52iuuAUjutqoIEBDyXp6T1RjkyFd1";
 const pins = new Map();
 function release(version, pin) {
   const primary = `https://chemitaro.github.io/document-design/v${version}/document-design.js`;
