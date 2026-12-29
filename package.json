@@ -2,7 +2,7 @@
   "name": "document-design",
   "version": "1.0.0",
   "private": true,
-  "description": "Markdown からデザイン部品を内包する説明資料を作成し、図とレイアウトを検証する CLI",
+  "description": "Markdown に書いた図や部品をブラウザで描画する JavaScript と、資料を作成・検証する CLI",
   "license": "MIT",
   "engines": {
     "node": ">=24.2.0"
@@ -13,6 +13,7 @@
   "files": [
     "scripts/explanatory-html.mjs",
     "scripts/validate-plantuml-html.mjs",
+    "scripts/browser-parts.mjs",
     "assets/document-skeleton.md",
     "assets/design-system/ds.css",
     "assets/design-system/ds.js",
@@ -20,12 +21,15 @@
     "assets/design-system/vendor/marked.LICENSE.md",
     "docs/components.md",
     "docs/diagrams.md",
+    "examples/browser.html",
     "examples/minimal.md",
     "LICENSE",
     "THIRD_PARTY_NOTICES.md",
     "README.md"
   ],
   "scripts": {
-    "test": "node --test test/cli.test.mjs"
+    "build": "node scripts/build-browser.mjs --write",
+    "check": "node scripts/build-browser.mjs --check",
+    "test": "node --test --test-concurrency=1 test/browser.test.mjs test/cli.test.mjs && npm run check"
   }
 }

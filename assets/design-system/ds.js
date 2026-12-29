@@ -2486,13 +2486,13 @@
   /* ------------------------------------------------------------
      起動
      ------------------------------------------------------------ */
-  const state = window.__dsState = { version: VERSION, ready: false, completed: false };
+  const state = window.__dsState = { version: VERSION, plantumlUrl: PLANTUML_URL, ready: false, completed: false };
   window.__plantumlDocumentState = { expected: 0, rendered: 0, errors: [], completed: false };
 
   function boot() {
     applyTheme();
     const sourceEl = document.getElementById("ds-source");
-    const raw = (sourceEl?.textContent ?? "").replace(/<\\\/script/gi, "</script").replace(/^\s*\n/, "");
+    const raw = (sourceEl?.textContent ?? "").replace(/<\\(\\*)(?=\/script|!--)/gi, "<$1").replace(/^\s*\n/, "");
     const { meta, body } = parseFrontmatter(raw);
     doc.meta = meta;
     if (meta.title) document.title = meta.title;

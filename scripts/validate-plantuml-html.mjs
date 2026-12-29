@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 import { spawn } from "node:child_process";
+import { decodeSource, renderer } from "./browser-parts.mjs";
 import { constants as fsConstants } from "node:fs";
 import { access, lstat, mkdtemp, readFile, rm } from "node:fs/promises";
 import { createServer } from "node:http";
@@ -560,7 +561,7 @@ async function stopChrome(child, browser) {
   }
 }
 
-async function validateInBrowser({ file, chrome, timeoutSeconds, expectedSources, targetIds, contractVersion }) {
+async function validateInBrowser({ file, chrome, timeoutSeconds, expectedSources, targetIds, contractVersion, imported }) {
   const temporary = await mkdtemp(join(tmpdir(), "plantuml-html-validation-"));
   const profile = join(temporary, "chrome-profile");
   const { server, url } = await startLocalServer(file);
@@ -594,7 +595,7 @@ async function validateInBrowser({ file, chrome, timeoutSeconds, expectedSources
     if (contractVersion === V3_CONTRACT_VERSION) {
       await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
       await cdp.send("Page.navigate", { url });
-      return await validateV3Page({ cdp, child, timeoutSeconds, expectedSources });
+      return await validateV3Page({ cdp, child, timeoutSeconds, expectedSources, imported });
     }
     await cdp.send("Page.navigate", { url });
 
@@ -691,18 +692,20 @@ function scanPlantumlFences(markdown) {
 
 function inspectStaticV3(html, errors) {
   // 要素の中身（本文のMarkdownやデザインシステムのコード）に書かれたタグの文字列は数えない
-  const skeleton = html.replace(/(<(script|style)\b[^>]*>)[\s\S]*?(<\/\2>)/gi, "$1$3");
-  for (const id of V3_REQUIRED_BLOCKS) {
-    const count = countMatches(skeleton, new RegExp(`<(?:script|style)\\b[^>]*\\bid=["']${id}["']`, "gi"));
+  const { skeleton, loader, error } = renderer(html);
+  if (error) throw new ValidationError(error);
+  const needed = loader ? ["ds-source", "ds-fallback-style", "ds-fallback"] : V3_REQUIRED_BLOCKS;
+  for (const id of needed) {
+    const count = countMatches(skeleton, new RegExp(`<(?:script|style|p)\\b[^>]*\\bid=["']${id}["']`, "gi"));
     if (count !== 1) errors.push(`contract v3 requires exactly one #${id}; found ${count}`);
   }
   const sourceMatch = /<script type="text\/markdown" id="ds-source">\n([\s\S]*?)\n<\/script>/.exec(html);
-  const markdown = sourceMatch ? sourceMatch[1].replace(/<\\\/script/gi, "</script") : "";
+  const markdown = sourceMatch ? decodeSource(sourceMatch[1]) : "";
   if (!sourceMatch) errors.push('contract v3 requires <script type="text/markdown" id="ds-source"> holding the Markdown source');
   else if (!/^---\n[\s\S]*?^title:\s*\S/m.test(markdown)) errors.push("the Markdown source requires a frontmatter title");
 
   const versions = [...new Set([...html.matchAll(/https:\/\/unpkg\.com\/@plantuml\/core@([^/"'`]+)/g)].map(match => match[1]))];
-  if (versions.length !== 1 || !/^\d+\.\d+\.\d+$/.test(versions[0])) {
+  if (!loader && (versions.length !== 1 || !/^\d+\.\d+\.\d+$/.test(versions[0]))) {
     errors.push(`the design system must pin exactly one numeric @plantuml/core version; found ${versions.join(", ") || "none"}`);
   }
   if (/(?:plantuml\.com|plantuml-server|kroki\.io)\/(?:plantuml\/)?(?:svg|png|pdf)/i.test(html)) {
@@ -723,8 +726,11 @@ function inspectStaticV3(html, errors) {
   if (new Set(ids).size !== ids.length) errors.push("PlantUML block ids must be unique");
 
   if (errors.length > 0) throw new ValidationError(`static validation failed:\n- ${errors.join("\n- ")}`);
+  if (loader && !(html.indexOf(sourceMatch[0]) < html.indexOf(loader))) {
+    throw new ValidationError("place the document-design script after #ds-source");
+  }
   const designVersion = /data-ds-version=["']([^"']+)["']/.exec(html)?.[1] ?? "unknown";
-  return { sources, version: versions[0], designVersion, contractVersion: V3_CONTRACT_VERSION };
+  return { sources, version: versions[0], designVersion, imported: Boolean(loader), contractVersion: V3_CONTRACT_VERSION };
 }
 
 const sleep = ms => new Promise(resolvePromise => setTimeout(resolvePromise, ms));
@@ -745,6 +751,8 @@ const V3_STATE_EXPRESSION = `(() => {
   return {
     ready: window.__dsState?.ready === true,
     designVersion: window.__dsState?.version ?? null,
+    plantumlUrl: window.__dsState?.plantumlUrl ?? null,
+    fallback: Boolean(document.getElementById("ds-fallback")),
     state: window.__plantumlDocumentState ?? null,
     figures,
     unknown: [...document.querySelectorAll('.ds-unknown')].map(el => normalizeText(el.textContent).slice(0, 200)),
@@ -753,7 +761,7 @@ const V3_STATE_EXPRESSION = `(() => {
   };
 })()`;
 
-async function validateV3Page({ cdp, child, timeoutSeconds, expectedSources }) {
+async function validateV3Page({ cdp, child, timeoutSeconds, expectedSources, imported }) {
   const deadline = Date.now() + timeoutSeconds * 1000;
   let snapshot = null;
   while (Date.now() < deadline) {
@@ -769,6 +777,12 @@ async function validateV3Page({ cdp, child, timeoutSeconds, expectedSources }) {
 
   const { state, figures } = snapshot;
   const failures = [];
+  if (imported) {
+    if (snapshot.fallback) failures.push("the imported script left the fallback active");
+    if (!/^https:\/\/unpkg\.com\/@plantuml\/core@\d+\.\d+\.\d+$/.test(snapshot.plantumlUrl)) failures.push("the imported runtime must pin a numeric PlantUML version");
+    if (!/^1\.\d+\.\d+$/.test(snapshot.designVersion)) failures.push("unexpected document-design major version");
+  }
+  if (figures.length !== expectedSources) failures.push(`expected ${expectedSources} figure(s), found ${figures.length}`);
   for (const text of snapshot.unknown) failures.push(`unknown component or rendering error: ${text}`);
   for (const ref of snapshot.missingRefs) failures.push(`missing figure reference: ${ref} (no figure has this id)`);
   if (state.expected !== expectedSources) failures.push(`the page rendered ${state.expected} PlantUML block(s); the Markdown contains ${expectedSources}`);
@@ -938,8 +952,10 @@ export async function validate(argv) {
   const html = await readFile(file, "utf8");
   const staticResult = inspectStaticHtml(html);
   const v3 = staticResult.contractVersion === V3_CONTRACT_VERSION;
+  const runtime = staticResult.imported ? "imported design, checking versions in browser"
+    : `@plantuml/core@${staticResult.version}, design system ${staticResult.designVersion}`;
   process.stdout.write(v3
-    ? `PASS static: contract v3, ${staticResult.sources.length} PlantUML source(s), @plantuml/core@${staticResult.version}, design system ${staticResult.designVersion}\n`
+    ? `PASS static: contract v3, ${staticResult.sources.length} PlantUML source(s), ${runtime}\n`
     : `PASS static: ${staticResult.sources.length} PlantUML source(s), @plantuml/core@${staticResult.version}\n`);
 
   const chrome = await findChrome(options.chrome);
@@ -949,6 +965,7 @@ export async function validate(argv) {
     timeoutSeconds: options.timeoutSeconds,
     expectedSources: staticResult.sources.length,
     targetIds: v3 ? [] : staticResult.sources.map(source => source.target),
+    imported: staticResult.imported,
     contractVersion: staticResult.contractVersion
   });
   process.stdout.write(`PASS browser: ${browserResult.rendered}/${staticResult.sources.length} diagram(s) rendered to inline SVG\n`);

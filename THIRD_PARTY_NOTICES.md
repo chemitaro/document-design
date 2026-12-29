@@ -4,7 +4,7 @@
 
 ## Marked 18.0.14
 
-[Marked](https://github.com/markedjs/marked/tree/v18.0.14) の UMD 版から、配布に含めないソースマップへの参照を除きました。Marked と Markdown の著作権表示、許諾、免責は [marked.LICENSE.md](assets/design-system/vendor/marked.LICENSE.md) に収録し、生成する HTML にも全文を入れています。
+[Marked](https://github.com/markedjs/marked/tree/v18.0.14) の UMD 版から、配布に含めないソースマップへの参照を除きました。Marked と Markdown の著作権表示、許諾、免責は [marked.LICENSE.md](assets/design-system/vendor/marked.LICENSE.md) に収録し、配信用の JavaScript と `--inline` で作る HTML の両方にも全文を入れています。
 
 ## SVG アイコン
 
