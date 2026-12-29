@@ -1,5 +1,11 @@
 # document-design
 
+特殊タグ付きの Markdown を、見出し・手順・比較表・グラフ・図のそろった読みやすい HTML 資料にする道具です。JavaScript を1本読み込むだけで、ビルドもインストールも要りません。説明資料や手順書を作る人と、資料作りを任された AI エージェントが使えます。
+
+**[全てのタグの表示と書き方を見本ページで見る](https://chemitaro.github.io/document-design/examples.html)** ・ [タグの一覧から選ぶ](#タグの一覧)
+
+## 最小例
+
 次の HTML を UTF-8 で `guide.html` に保存し、ブラウザで開きます。`ds-source` の Markdown と `:::steps` や `:::tip` を編集して再読込すると、見出しや手順、補足が並んだ資料になります。必要なのはブラウザと配信先への接続です。
 
 ```html
@@ -42,6 +48,116 @@ lang: ja
 ```
 
 [この HTML を開く](examples/browser.html) · [部品の書き方](docs/components.md) · [図の書き方](docs/diagrams.md) · [表と図を含む Markdown](examples/minimal.md)
+
+## タグの一覧
+
+タグを選び、「最も短い書き方」を `ds-source` の原稿に写して、文字を書き換えます。タグ名のリンク先に、指定できる項目とコピーできる例があります。[全てのタグの表示は見本ページ](https://chemitaro.github.io/document-design/examples.html)で確かめられます。
+
+- 表の中の改行は、原稿でも改行します。行頭の空白も必要です。この README を Markdown のまま読むときは、表の中の `<br>` を改行、`\|` を `|` と読み替えます。
+- ブロックのタグは行の先頭から `:::名前 題名 属性=値` で始め、`:::` だけの行で閉じます。題名と属性は必要なときだけ付けます。
+- タグの中にタグを入れるときは、外側のコロンを1つ増やします。
+- 行内のタグは `:名前[文字]{属性}` と書きます。直前が半角の英数字のときは、間に空白を入れます。
+- 使えるタグは次の表のものです（独自の拡張で追加したものを除く）。普通の段落、リスト、表、リンクは Markdown のまま書けます。
+
+### ブロックのタグ
+
+#### 文章を整理する
+
+| タグ | 何を伝えるときに使うか | 最も短い書き方 |
+|---|---|---|
+| [`note`](docs/components.md#block-note) | 本文を補う | `:::note`<br>`補足の内容`<br>`:::` |
+| [`tip`](docs/components.md#block-tip) | 役に立つコツを伝える | `:::tip`<br>`コツの内容`<br>`:::` |
+| [`warning`](docs/components.md#block-warning) | 失敗しやすい点に注意を促す | `:::warning`<br>`注意の内容`<br>`:::` |
+| [`danger`](docs/components.md#block-danger) | 元に戻せない操作や大きな害を止める | `:::danger`<br>`危険の内容`<br>`:::` |
+| [`success`](docs/components.md#block-success) | うまくいった結果や満たした条件を示す | `:::success`<br>`成功の内容`<br>`:::` |
+| [`summary`](docs/components.md#block-summary) | 資料や章の要点を先に見せる | `:::summary`<br>`- 要点`<br>`:::` |
+| [`tabs`](docs/components.md#block-tabs) | 環境や立場ごとに読む部分を切り替える | `:::tabs`<br>`### 朝`<br>`朝の内容`<br>`### 夜`<br>`夜の内容`<br>`:::` |
+| [`details`](docs/components.md#block-details) | 長い補足を折りたたむ | `:::details`<br>`折りたたむ内容`<br>`:::` |
+| [`columns`](docs/components.md#block-columns) | 短い内容を横に並べる | `:::columns`<br>`### 左`<br>`左の内容`<br>`### 右`<br>`右の内容`<br>`:::` |
+| [`wide`](docs/components.md#block-wide) | 列の多い表などを横幅いっぱいに広げる | `:::wide`<br>`広げる内容`<br>`:::` |
+
+#### 情報を比べる
+
+| タグ | 何を伝えるときに使うか | 最も短い書き方 |
+|---|---|---|
+| [`cards`](docs/components.md#block-cards) | 同じ種類の項目をカードで並べる | `:::cards`<br>`### 題名`<br>`説明`<br>`:::` |
+| [`compare`](docs/components.md#block-compare) | 複数の案を同じ観点で比べ、推奨を示す | `:::compare 推奨=A案`<br>`観点 \| A案 \| B案`<br>`--- \| --- \| ---`<br>`費用 \| ○ \| △`<br>`:::` |
+| [`proscons`](docs/components.md#block-proscons) | 1つの案の長所と短所を並べる | `:::proscons`<br>`### 長所`<br>`良い点`<br>`### 短所`<br>`困る点`<br>`:::` |
+| [`beforeafter`](docs/components.md#block-beforeafter) | 変更の前と後を並べる | `:::beforeafter`<br>`### 変更前`<br>`前の状態`<br>`### 変更後`<br>`後の状態`<br>`:::` |
+| [`decision`](docs/components.md#block-decision) | 何を、なぜ決めたかを記録する | `:::decision 題名`<br>`### 決定`<br>`決めた内容`<br>`### 理由`<br>`決めた理由`<br>`:::` |
+
+#### 流れと構造を示す
+
+| タグ | 何を伝えるときに使うか | 最も短い書き方 |
+|---|---|---|
+| [`steps`](docs/components.md#block-steps) | 順番どおりに進める作業を示す | `:::steps`<br>`1. 最初の作業`<br>`2. 次の作業`<br>`:::` |
+| [`flow`](docs/components.md#block-flow) | 処理や状態が進む段階を矢印でつなぐ | `:::flow`<br>`- 観察`<br>`- 記録`<br>`:::` |
+| [`timeline`](docs/components.md#block-timeline) | 出来事を時間の順に並べる | `:::timeline`<br>`- **4月1日** — 出来事`<br>`:::` |
+| [`layers`](docs/components.md#block-layers) | 役割の違う層を積み重ねて示す | `:::layers`<br>`- **画面** — 役割`<br>`- **保存** — 役割`<br>`:::` |
+| [`tree`](docs/components.md#block-tree) | ファイルやフォルダーの配置を示す | `:::tree`<br>`notes/`<br>`  april.md`<br>`:::` |
+| [`walkthrough`](docs/components.md#block-walkthrough) | 長い手順を1画面ずつ進めて見せる | `:::walkthrough`<br>`### 手順1`<br>`最初の内容`<br>`### 手順2`<br>`次の内容`<br>`:::` |
+| [`guide`](docs/components.md#block-guide) | 質問に答えながら答えへ進める | `:::guide`<br>`- 土が乾いていますか？`<br>`  - はい`<br>`    - 水をあげる`<br>`  - いいえ`<br>`    - 明日確かめる`<br>`:::` |
+
+#### データと業務資料
+
+| タグ | 何を伝えるときに使うか | 最も短い書き方 |
+|---|---|---|
+| [`metrics`](docs/components.md#block-metrics) | 主要な数値を大きく見せる | `:::metrics`<br>`- 5枚 \| 葉の数`<br>`:::` |
+| [`chart`](docs/components.md#block-chart) | 数値の推移（`line`）や大小（`bar`）をグラフにする | `:::chart bar title="葉の枚数"`<br>`日 \| 枚数`<br>`--- \| ---`<br>`初日 \| 3`<br>`七日目 \| 5`<br>`:::` |
+| [`datatable`](docs/components.md#block-datatable) | 行の多い表を絞り込み・並べ替えできる形で見せる | `:::datatable`<br>`日 \| 枚数`<br>`--- \| ---`<br>`初日 \| 3`<br>`:::` |
+| [`keyvalue`](docs/components.md#block-keyvalue) | 設定や基本情報を項目と値で並べる | `:::keyvalue`<br>`- 項目 \| 値`<br>`:::` |
+| [`raci`](docs/components.md#block-raci) | 作業ごとの責任分担を示す | `:::raci`<br>`作業 \| 係 \| 先生`<br>`--- \| --- \| ---`<br>`記録 \| R \| A`<br>`:::` |
+| [`risks`](docs/components.md#block-risks) | リスクを優先度の順に並べる | `:::risks`<br>`リスク \| 影響 \| 起きやすさ`<br>`--- \| --- \| ---`<br>`記録忘れ \| 高 \| 中`<br>`:::` |
+| [`roadmap`](docs/components.md#block-roadmap) | 時期ごとの計画と今の段階を示す | `:::roadmap`<br>`- **4月** 種まき {done}`<br>`- **5月** 観察 {doing}`<br>`:::` |
+| [`progress`](docs/components.md#block-progress) | 複数の作業の進み具合を並べる | `:::progress`<br>`- 記録 \| 60`<br>`:::` |
+
+#### コードと画面
+
+| タグ | 何を伝えるときに使うか | 最も短い書き方 |
+|---|---|---|
+| [`annotate`](docs/components.md#block-annotate) | コードの行に解説を付ける | `:::annotate`<br>```` ```js ````<br>`const n = 3; // (1)`<br>```` ``` ````<br>`1. 行の解説`<br>`:::` |
+| [`terminal`](docs/components.md#block-terminal) | コマンドと出力を見せる | `:::terminal`<br>`$ ls`<br>`README.md`<br>`:::` |
+| [`api`](docs/components.md#block-api) | HTTP API の1つの操作を説明する | `:::api GET /v1/plants`<br>`操作の説明`<br>`:::` |
+| [`frame`](docs/components.md#block-frame) | 画面の見た目を `browser` か `phone` の枠に描く | `:::frame browser`<br>`画面の内容`<br>`:::` |
+| [`example`](docs/components.md#block-example) | Markdown の書き方と表示を並べて見せる | `:::example`<br>`**太字**`<br>`:::` |
+
+#### 理解の確認と参照
+
+| タグ | 何を伝えるときに使うか | 最も短い書き方 |
+|---|---|---|
+| [`glossary`](docs/components.md#block-glossary) | 用語を説明し、本文に吹き出しを付ける | `:::glossary`<br>`- **用語**: 説明`<br>`:::` |
+| [`checklist`](docs/components.md#block-checklist) | 読む人が確かめる項目を並べる | `:::checklist`<br>`- 確かめること`<br>`:::` |
+| [`quiz`](docs/components.md#block-quiz) | 選択式の問題で理解を確かめる | `:::quiz 問題文`<br>`- [x] 正解`<br>`- [ ] 誤り`<br>`:::` |
+| [`faq`](docs/components.md#block-faq) | 質問と答えを開閉できる形で並べる | `:::faq`<br>`### 質問`<br>`答え`<br>`:::` |
+| [`sources`](docs/components.md#block-sources) | 参考にした資料を一覧にする | `:::sources`<br>`- [題名](https://example.com/)`<br>`:::` |
+
+### 行内のタグ
+
+| タグ | 何を伝えるときに使うか | 最も短い書き方 |
+|---|---|---|
+| [`badge`](docs/components.md#inline-badge) | 分類や種類を小さなラベルで示す | `:badge[毎日]` |
+| [`status`](docs/components.md#inline-status) | 作業の状態を示す | `:status[完了]` |
+| [`fact`](docs/components.md#inline-fact) | 根拠を確かめた事実だと示す | `:fact[確かめた内容]` |
+| [`guess`](docs/components.md#inline-guess) | まだ確かめていない推測だと示す | `:guess[推測の内容]` |
+| [`mark`](docs/components.md#inline-mark) | 読み落としてほしくない言葉を強調する | `:mark[大切な言葉]` |
+| [`term`](docs/components.md#inline-term) | `glossary` に書いた用語の説明を吹き出しで出す | `:term[用語]` |
+| [`abbr`](docs/components.md#inline-abbr) | 略語の説明を吹き出しで出す | `:abbr[CSV]{title="カンマ区切りの形式"}` |
+| [`ref`](docs/components.md#inline-ref) | `id=leaves` を付けた図やグラフへ番号付きでリンクする | `:ref[leaves]` |
+| [`copy`](docs/components.md#inline-copy) | クリックでコピーできる値を置く | `:copy[DEMO-01]` |
+| [`kbd`](docs/components.md#inline-kbd) | キー操作を示す | `:kbd[Ctrl+K]` |
+| [`btn`](docs/components.md#inline-btn) | 画面のボタン名を示す | `:btn[保存]` |
+| [`progress`](docs/components.md#inline-progress) | 文中に小さな進み具合の棒を置く | `:progress[70]` |
+| [`icon`](docs/components.md#inline-icon) | 文中にアイコンを置く | `:icon[book]` |
+
+### コードブロックと図
+
+| タグ | 何を伝えるときに使うか | 最も短い書き方 |
+|---|---|---|
+| [コードブロック](docs/components.md#code-fence) | コードを言語名とコピーのボタン付きで見せる | ```` ```js ````<br>`const n = 3;`<br>```` ``` ```` |
+| [`plantuml`](docs/components.md#diagram-plantuml) | 関係・順序・構造を図で見せる | ```` ```plantuml ````<br>`@startuml`<br>`A -> B`<br>`@enduml`<br>```` ``` ```` |
+| [`puml`](docs/components.md#diagram-puml) | `plantuml` の別名。同じ図になる | ```` ```puml ````<br>`@startuml`<br>`A -> B`<br>`@enduml`<br>```` ``` ```` |
+
+図の種類と検証の方法は[図の書き方](docs/diagrams.md)にあります。
 
 ## 読み込みと原稿の書き方
 

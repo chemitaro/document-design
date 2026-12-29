@@ -1,0 +1,773 @@
+<!doctype html>
+<html lang="ja" data-plantuml-contract="3">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>タグの見本</title>
+<style id="ds-fallback-style">
+#ds-fallback, #ds-source { display: block; max-width: 46rem; margin: 0 auto; padding: 16px; font: 16px/1.8 system-ui, sans-serif; animation: ds-fallback-show 0s 2s backwards; }
+#ds-source { white-space: pre-wrap; overflow-wrap: anywhere; }
+@keyframes ds-fallback-show { from { visibility: hidden; } to { visibility: visible; } }
+</style>
+<style>
+/* 先頭の一覧：タグ名を押しやすい大きさで並べる */
+.ds-content > .ds-kv dd { display: flex; flex-wrap: wrap; gap: 6px; }
+.ds-content > .ds-kv dd a { padding: 5px 10px; border: 1px solid var(--ds-border); border-radius: 6px; background: var(--ds-surface-2); font: 400 13px/1.6 var(--ds-font-mono); text-decoration: none; }
+.ds-content > .ds-kv dd a:hover { border-color: var(--ds-accent-line); background: var(--ds-accent-soft); }
+@media (max-width: 560px) {
+  .ds-content > .ds-kv .ds-kv__row { grid-template-columns: minmax(0, 1fr); gap: 6px; padding-block: 14px; }
+  .ds-content > .ds-kv dd { gap: 8px; }
+  .ds-content > .ds-kv dd a { padding: 8px 12px; }
+}
+/* 書き方の欄：長い行は折り返す。コピーする内容は変わらない */
+.ds-content .ds-example__source pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+/* 図の描画状況は、失敗したときだけ見せる */
+.ds-topbar .ds-status:not([data-state="error"]) { display: none; }
+</style>
+</head>
+<body>
+<p id="ds-fallback">資料を整えて表示できませんでした。ネットワーク接続と JavaScript の設定を確認して、開き直してください。以下は原稿です。</p>
+<script type="text/markdown" id="ds-source">
+---
+title: タグの見本
+lead: 使えるタグの表示と、その元になる Markdown を並べました。近いものを選び、コピーして書き換えてください。
+lang: ja
+category: document-design
+---
+
+## 見本を探す
+
+「書き方」の欄にあるのが元の Markdown です。欄の右上の **コピー** を押し、自分の原稿に貼り付けると、並んで見えている表示と同じものになります。例の題材は、架空の図書室の貸出システムです。
+
+:::keyvalue cols=1
+- 文章を整理する | [note](#block-note) [tip](#block-tip) [warning](#block-warning) [danger](#block-danger) [success](#block-success) [summary](#block-summary) [tabs](#block-tabs) [details](#block-details) [columns](#block-columns) [wide](#block-wide)
+- 情報を比べる | [cards](#block-cards) [compare](#block-compare) [proscons](#block-proscons) [beforeafter](#block-beforeafter) [decision](#block-decision)
+- 流れと構造を示す | [steps](#block-steps) [flow](#block-flow) [timeline](#block-timeline) [layers](#block-layers) [tree](#block-tree) [walkthrough](#block-walkthrough) [guide](#block-guide)
+- データと業務資料 | [metrics](#block-metrics) [chart](#block-chart) [datatable](#block-datatable) [keyvalue](#block-keyvalue) [raci](#block-raci) [risks](#block-risks) [roadmap](#block-roadmap) [progress](#block-progress)
+- コードと画面 | [annotate](#block-annotate) [terminal](#block-terminal) [api](#block-api) [frame](#block-frame)
+- 理解の確認 | [glossary](#block-glossary) [checklist](#block-checklist) [quiz](#block-quiz) [faq](#block-faq) [sources](#block-sources) [example](#block-example)
+- 行内のタグ | [status](#inline-status) [badge](#inline-badge) [fact](#inline-fact) [guess](#inline-guess) [mark](#inline-mark) [abbr](#inline-abbr) [term](#inline-term) [copy](#inline-copy) [kbd](#inline-kbd) [btn](#inline-btn) [progress](#inline-progress) [icon](#inline-icon) [ref](#inline-ref)
+- コードと図の囲み | [コード](#code-fence) [plantuml](#diagram-plantuml) [puml](#diagram-puml)
+:::
+
+:kbd[/] を押すと、このページの中を検索できます。HTML の用意は[使い方](https://github.com/chemitaro/document-design#readme)、属性の詳しい説明は[部品の書き方](https://github.com/chemitaro/document-design/blob/main/docs/components.md)にあります。
+
+## 文章を整理する
+
+<h3 id="block-note" data-example="block-note"><code>note</code> 補足</h3>
+
+::::example 対象の範囲を補う desc="本文の流れを止めずに、前提や範囲を添えます。"
+:::note この資料の対象
+館内の貸出と返却を扱います。他館からの取り寄せは含みません。
+:::
+::::
+
+<h3 id="block-tip" data-example="block-tip"><code>tip</code> ヒント</h3>
+
+::::example 作業のコツを伝える desc="知っていると楽になる方法を書きます。題名を省くと「ヒント」になります。"
+:::tip
+返却が重なる時間は、先にまとめて読み取り、棚に戻す作業を後に回すと早く終わります。
+:::
+::::
+
+<h3 id="block-warning" data-example="block-warning"><code>warning</code> 注意</h3>
+
+::::example 見落としやすい点を知らせる desc="困った結果になる前に気づいてほしいことを書きます。"
+:::warning 返却日が休館日に当たる場合
+返却日は次の開館日に自動で延びます。利用者に伝える前に、画面の日付を確かめてください。
+:::
+::::
+
+<h3 id="block-danger" data-example="block-danger"><code>danger</code> 危険</h3>
+
+::::example 取り消せない操作を示す desc="データの消失など、元に戻せないことに絞って使います。"
+:::danger 利用者の登録を削除すると戻せません
+貸出の履歴も同時に消えます。利用を止めるだけなら、削除ではなく **休止** を選びます。
+:::
+::::
+
+<h3 id="block-success" data-example="block-success"><code>success</code> 成功</h3>
+
+::::example うまくいった状態を示す desc="作業の後に、どうなっていれば正しいかを伝えます。"
+:::success 登録できました
+利用者カードを読み取り、氏名の欄に登録した名前が出れば完了です。
+:::
+::::
+
+<h3 id="block-summary" data-example="block-summary"><code>summary</code> 要点</h3>
+
+::::example 資料の要点を先に見せる desc="箇条書きが番号付きの要点になります。資料の冒頭に向いています。"
+:::summary この変更で変わること
+- 予約した本が届くと、利用者に自動で知らせます。
+- 受付での電話連絡は不要になります。
+- 取り置きの期限は、これまでと同じ7日です。
+:::
+::::
+
+<h3 id="block-tabs" data-example="block-tabs"><code>tabs</code> タブ</h3>
+
+::::example 担当ごとの手順を切り替える desc="`###` の見出しがタブになります。タブを選んで左右の矢印キーでも切り替わります。"
+:::tabs
+### 受付の担当
+利用者カードと本を順に読み取り、返却日を伝えます。
+
+### 書架の担当
+返却された本を分類ごとに分け、元の棚に戻します。
+
+### システムの担当
+夜間の集計が終わっていることを、翌朝に確かめます。
+:::
+::::
+
+<h3 id="block-details" data-example="block-details"><code>details</code> 折りたたみ</h3>
+
+::::example 補助的な説明を畳む desc="題名の後に `open` を付けると、最初から開きます。"
+:::details 貸出期間が2週間である理由
+平均の読了日数が9日だったため、余裕を見て2週間にしています。
+:::
+
+:::details 延長できる回数 open
+予約が入っていなければ、1回だけ2週間延ばせます。
+:::
+::::
+
+<h3 id="block-columns" data-example="block-columns"><code>columns</code> 段組み</h3>
+
+::::example 並べて読む短い説明 stack desc="`###` の見出しごとに段を分けます。狭い画面では縦に並びます。"
+:::columns
+### 平日
+10時に開館し、19時に閉館します。返却ポストは一日中使えます。
+
+### 土日と祝日
+10時に開館し、17時に閉館します。相談窓口は休みです。
+:::
+::::
+
+<h3 id="block-wide" data-example="block-wide"><code>wide</code> 横幅を広げる</h3>
+
+::::example 列の多い表を広く見せる stack desc="本文の幅に収まりにくい内容を、画面の横幅いっぱいに広げます。"
+:::wide
+| 窓口 | 月 | 火 | 水 | 木 | 金 | 土 | 日 |
+|---|---|---|---|---|---|---|---|
+| 貸出と返却 | 休館 | 10〜19時 | 10〜19時 | 10〜19時 | 10〜19時 | 10〜17時 | 10〜17時 |
+| 調べものの相談 | 休館 | 13〜17時 | 13〜17時 | 13〜17時 | 13〜17時 | 休み | 休み |
+| 返却ポスト | 終日 | 終日 | 終日 | 終日 | 終日 | 終日 | 終日 |
+:::
+::::
+
+## 情報を比べる
+
+<h3 id="block-cards" data-example="block-cards"><code>cards</code> カード</h3>
+
+::::example 機能の一覧を示す stack desc="見出しの末尾に、アイコン、札、リンク先を指定できます。`href` を付けるとカード全体がリンクになります。"
+:::cards
+### 貸出 {icon=book badge=受付}
+カードと本を読み取り、返却日を決めます。
+
+### 予約 {icon=bell badge=受付,利用者}
+貸出中の本に順番待ちを登録し、届いたら知らせます。
+
+### 集計 {icon=trendUp badge=管理 href=https://example.com/reports more=集計の例を見る}
+月ごとの貸出数と、よく読まれた本をまとめます。
+:::
+::::
+
+<h3 id="block-compare" data-example="block-compare"><code>compare</code> 案の比較</h3>
+
+::::example 通知の方法を選ぶ stack desc="`推奨=` に列の見出しを書くと、その案が目立ちます。狭い画面では案ごとのカードになります。"
+:::compare 推奨=メール
+| 観点 | 電話 | メール | 郵送 |
+|---|---|---|---|
+| 届く速さ | ○ その場で伝わる | ○ 数分 | × 2日ほど |
+| 受付の手間 | × 1件ずつかける | ◎ 自動で送る | △ 印刷が必要 |
+| 記録が残るか | × 残らない | ○ 残る | ○ 残る |
+:::
+::::
+
+<h3 id="block-proscons" data-example="block-proscons"><code>proscons</code> 長所と短所</h3>
+
+::::example 1つの案を両面から見る stack desc="1つ目の見出しが長所、2つ目が短所として表示されます。"
+:::proscons
+### 自動貸出機の良い点
+- 混む時間でも待たずに借りられます。
+- 受付の担当が相談に時間を使えます。
+
+### 気をつける点
+- 初めて使う人への案内が要ります。
+- 故障したときの代わりの手順が要ります。
+:::
+::::
+
+<h3 id="block-beforeafter" data-example="block-beforeafter"><code>beforeafter</code> 変更の前後</h3>
+
+::::example 手順の変化を伝える stack desc="1つ目の見出しが変更前、2つ目が変更後です。"
+:::beforeafter
+### これまで
+予約の本が届くたびに、受付が電話で連絡していました。
+
+### これから
+本を読み取ると、予約した人にメールが自動で届きます。
+:::
+::::
+
+<h3 id="block-decision" data-example="block-decision"><code>decision</code> 決定の記録</h3>
+
+::::example 決めたことと理由を残す stack desc="`status` の言葉によって札の色が変わります。"
+:::decision 予約の通知はメールで送る status=決定済み date=2026-04-12
+### 決定
+予約した本が届いたら、登録済みのアドレスへメールを1通送ります。
+
+### 理由
+受付の手間が最も少なく、送った記録も残るためです。
+
+### 採用しなかった案
+電話は不在のときにかけ直しが要るため、見送りました。
+
+### 影響
+アドレスを登録していない人には、これまでどおり電話で伝えます。
+:::
+::::
+
+## 流れと構造を示す
+
+<h3 id="block-steps" data-example="block-steps"><code>steps</code> 手順</h3>
+
+::::example 順番のある作業を書く stack desc="番号付きリストで書きます。`horizontal` を付けると横に並びます。"
+:::steps
+1. **カードを読み取る** — 利用者の名前が画面に出ます。
+2. **本を読み取る** — 借りる本をすべて続けて読み取ります。
+3. **返却日を伝える** — 画面の日付を読み上げ、控えを渡します。
+:::
+
+:::steps horizontal
+1. **受け取る** — 本を預かります。
+2. **読み取る** — 返却を記録します。
+3. **戻す** — 元の棚に置きます。
+:::
+::::
+
+<h3 id="block-flow" data-example="block-flow"><code>flow</code> 処理の流れ</h3>
+
+::::example 段階のつながりを見せる stack desc="項目が矢印でつながります。5つ以上あると横幅いっぱいに広がります。"
+:::flow
+- **予約** — 利用者が本を選ぶ {icon=calendar}
+- **返却** — 前の人が本を返す {icon=book}
+- **通知** — メールで知らせる {icon=mail}
+- **受け取り** — 7日以内に借りる {icon=checkCircle}
+:::
+::::
+
+<h3 id="block-timeline" data-example="block-timeline"><code>timeline</code> 年表</h3>
+
+::::example 出来事を時間順に並べる desc="`{now}` を付けた項目が「現在」になります。"
+:::timeline
+- **4月** — 貸出の記録を紙からシステムへ移しました。
+- **6月** — 返却ポストの読み取りを始めました。
+- **8月** — 予約の通知を一部の利用者で試しています。 {now}
+- **10月** — すべての利用者に通知を広げます。
+:::
+::::
+
+<h3 id="block-layers" data-example="block-layers"><code>layers</code> 層の構成</h3>
+
+::::example 仕組みを上下の層で示す desc="上から下へ、利用者に近い順に積み重ねます。"
+:::layers
+- **画面** — 受付と利用者が操作する `ブラウザ` {icon=monitor}
+- **業務の処理** — 貸出の上限や返却日を決める `API` {icon=cpu}
+- **保存** — 本と貸出の記録を持つ `データベース` {icon=database}
+:::
+::::
+
+<h3 id="block-tree" data-example="block-tree"><code>tree</code> ファイルの構成</h3>
+
+::::example 変更したファイルを示す desc="字下げで階層を表します。行頭の `+` `-` `~` が、追加、削除、変更の印になります。"
+:::tree
+library-app/
+  src/
+    ~ lending.ts  # 返却日の計算を直す
+    + notice.ts  # 予約の通知を送る
+    - phone-list.ts  # 電話の一覧は使わない
+  test/
+    + notice.test.ts
+  README.md
+:::
+::::
+
+<h3 id="block-walkthrough" data-example="block-walkthrough"><code>walkthrough</code> 順を追った説明</h3>
+
+::::example 1画面ずつ操作を案内する stack desc="「次へ」のボタンか左右の矢印キーで進みます。「すべて表示」で一度に読むこともできます。"
+:::walkthrough 初めての利用者を登録する
+### 本人を確かめる
+氏名と住所が分かる書類を見せてもらいます。書類の写しは取りません。
+
+### 情報を入力する
+:btn[新しい利用者]{primary} を押し、氏名と連絡先を入力します。
+
+- 連絡先は、メールか電話のどちらか1つで登録できます。
+- 入力を間違えても、次の画面で直せます。
+
+### カードを渡す
+カードの番号を読み取って登録を終えます。借りられる冊数と期間を伝えて、カードを渡します。
+:::
+::::
+
+<h3 id="block-guide" data-example="block-guide"><code>guide</code> 判断ガイド</h3>
+
+::::example 質問に答えて対応を決める desc="質問、選択肢、次の質問か答えの順に字下げします。選ぶと次へ進み、前の答えからやり直せます。"
+:::guide 本が見つからないとき
+- 画面の状態は「貸出中」ですか？
+  - はい
+    - **予約を受け付けます。** 返却されたら自動で知らせます。
+  - いいえ
+    - 返却の棚にありますか？
+      - ある
+        - **その場で貸し出します。** 棚に戻す前の本も借りられます。
+      - ない
+        - **探しものの記録に残します。** 見つかりしだい連絡します。
+:::
+::::
+
+## データと業務資料
+
+<h3 id="block-metrics" data-example="block-metrics"><code>metrics</code> 主要な数値</h3>
+
+::::example 月の実績をひと目で見せる stack desc="値、名前、補足の順に `|` で区切ります。`spark` に並べた数が小さな折れ線になります。"
+:::metrics
+- 1,240冊 | 一般書の貸出 | 先月より +86冊 {good spark=980,1010,1065,1154,1240}
+- 38件 | 返却の遅れ | 先月より +7件 {bad spark=24,28,26,31,38}
+- 4.2分 | 受付の待ち時間 | 先月より -1.1分 {good spark=6.8,6.1,5.6,5.3,4.2}
+:::
+::::
+
+<h3 id="block-chart" data-example="block-chart"><code>chart</code> グラフ</h3>
+
+::::example 推移と内訳を描く stack desc="表の1列目が項目、2列目から先が系列です。`line` は折れ線、`bar` は棒になります。「表で見る」で元の数値を確かめられます。"
+:::chart line title="月ごとの貸出数" unit="冊" target=1200 targetLabel="目標"
+| 月 | 一般書 | 児童書 |
+|---|---:|---:|
+| 4月 | 980 | 620 |
+| 5月 | 1010 | 700 |
+| 6月 | 1065 | 680 |
+| 7月 | 1154 | 910 |
+| 8月 | 1240 | 1080 |
+:::
+
+:::chart bar title="曜日ごとの来館者" unit="人"
+| 曜日 | 来館者 |
+|---|---:|
+| 火 | 84 |
+| 水 | 96 |
+| 木 | 78 |
+| 金 | 110 |
+| 土 | 192 |
+| 日 | 175 |
+:::
+::::
+
+<h3 id="block-datatable" data-example="block-datatable"><code>datatable</code> 絞り込める表</h3>
+
+::::example 件数の多い一覧を探しやすくする stack desc="見出しを押すと並べ替わります。入力欄に言葉を入れると行を絞り込めます。"
+:::datatable 蔵書の一覧
+| 分類 | 題名 | 冊数 | 貸出中 |
+|---|---|---:|---:|
+| 自然 | はじめての星空観察 | 4 | 3 |
+| 自然 | 庭にくる鳥の図鑑 | 2 | 0 |
+| 料理 | 毎日の煮もの | 5 | 5 |
+| 料理 | 週末のパンづくり | 3 | 1 |
+| 歴史 | 町の古い地図を読む | 1 | 1 |
+| 児童 | くまの郵便やさん | 12 | 8 |
+:::
+::::
+
+<h3 id="block-keyvalue" data-example="block-keyvalue"><code>keyvalue</code> 項目と値</h3>
+
+::::example 決まりを短くまとめる desc="項目と値を `|` で区切ります。`cols=1` で1列に固定します。"
+:::keyvalue cols=1
+- 借りられる冊数 | 1人10冊まで
+- 貸出の期間 | 2週間
+- 延長 | 1回だけ、2週間
+- 予約できる冊数 | 1人5冊まで
+:::
+::::
+
+<h3 id="block-raci" data-example="block-raci"><code>raci</code> 責任分担</h3>
+
+::::example 誰が何を担うかを決める stack desc="R は実行、A は最終責任、C は相談、I は報告です。A が1人でない行には注意が出ます。"
+:::raci
+| 作業 | 受付の担当 | システムの担当 | 館長 |
+|---|---|---|---|
+| 通知の文面を決める | R | C | A |
+| 通知の仕組みを作る | C | R/A | I |
+| 利用者に案内する | R | I | A |
+:::
+::::
+
+<h3 id="block-risks" data-example="block-risks"><code>risks</code> リスクの一覧</h3>
+
+::::example 先に対策するものを見つける stack desc="影響と起きやすさを、高、中、低で書きます。優先度を計算して、高い順に並べます。"
+:::risks
+| リスク | 影響 | 起きやすさ | 対策 |
+|---|---|---|---|
+| 通知のメールが届かない | 中 | 高 | 届かなかった分を受付の画面に出す |
+| 停電で貸出を記録できない | 高 | 低 | 紙の控えを受付に置く |
+| 文面が分かりにくい | 低 | 中 | 試す期間に感想を聞く |
+:::
+::::
+
+<h3 id="block-roadmap" data-example="block-roadmap"><code>roadmap</code> 計画</h3>
+
+::::example 時期ごとの予定を共有する stack desc="末尾の `{done}` `{doing}` `{todo}` `{hold}` で状態を表します。"
+:::roadmap
+- **4〜6月** 貸出の電子化 — 紙の台帳から記録を移す {done}
+- **7〜9月** 予約の通知 — 一部の利用者で試す {doing}
+- **10〜12月** 全員への通知 — 案内を配り、対象を広げる {todo}
+- **時期は未定** 自動貸出機 — 予算が決まってから選ぶ {hold}
+:::
+::::
+
+<h3 id="block-progress" data-example="block-progress"><code>progress</code> 進み具合</h3>
+
+::::example 作業ごとの割合を示す desc="名前、割合、補足の順に書きます。100で完了、`{warn}` で遅れの印が付きます。"
+:::progress 蔵書データの移行
+- 一般書 | 100 | 8月に完了
+- 児童書 | 70 | 今週は絵本を登録
+- 地域資料 | 25 | 題名の確認待ち {warn}
+:::
+::::
+
+## コードと画面
+
+<h3 id="block-annotate" data-example="block-annotate"><code>annotate</code> コードの解説</h3>
+
+::::example 大事な行に説明を付ける stack desc="行末に `// (1)` と書くと番号の印になり、下の番号付きリストと結び付きます。コードをコピーしても印は入りません。"
+:::annotate 返却日を決める
+```ts title="lending.ts"
+export function dueDate(start: Date, closed: Set<string>): Date {
+  const due = new Date(start);
+  due.setUTCDate(due.getUTCDate() + 14); // (1)
+  while (closed.has(due.toISOString().slice(0, 10))) { // (2)
+    due.setUTCDate(due.getUTCDate() + 1);
+  }
+  return due;
+}
+```
+
+1. 貸出日から2週間後を、仮の返却日にします。
+2. 休館日に当たる間は1日ずつ後ろへずらします。
+:::
+::::
+
+<h3 id="block-terminal" data-example="block-terminal"><code>terminal</code> コマンドと出力</h3>
+
+::::example 入力する行と結果を分ける stack desc="`$` の行がコマンド、`#` の行が説明、ほかは出力です。コピーされるのはコマンドだけです。"
+:::terminal title="集計を作る"
+# 8月分の貸出を集計する
+$ library report --month 2026-08
+貸出 2,320 冊、返却 2,198 冊
+# 表計算で開ける形に書き出す
+$ library export --month 2026-08 --format csv
+report-2026-08.csv を作りました
+:::
+::::
+
+<h3 id="block-api" data-example="block-api"><code>api</code> API の仕様</h3>
+
+::::example 呼び出し方を1か所にまとめる stack desc="「例」で始まる見出しはタブにまとまります。`{id}` の部分は変数として強調されます。"
+:::api POST /v1/books/{id}/reservations auth="利用者の認証"
+貸出中の本に予約を入れます。同じ本を重ねて予約することはできません。
+
+### パラメーター
+| 名前 | 型 | 説明 |
+|---|---|---|
+| `id` | 文字列 | 予約する本の番号 |
+| `notify` | 真偽値 | 届いたときにメールで知らせるか |
+
+### 例　リクエスト
+```json
+{ "notify": true }
+```
+
+### 例　応答 201
+```json
+{ "reservation": "R-1042", "position": 2 }
+```
+
+### エラー
+| 状態 | 意味 |
+|---|---|
+| 404 | 本が見つからない |
+| 409 | すでに予約している |
+:::
+::::
+
+<h3 id="block-frame" data-example="block-frame"><code>frame</code> 画面の枠</h3>
+
+::::example 画面の案を文字で描く stack desc="`browser` はパソコンの画面、`phone` はスマホの画面になります。画像がなくても配置を伝えられます。"
+:::frame browser url="library.example.com/lending" caption="受付の貸出画面"
+**貸出の登録**
+
+| 題名 | 返却日 |
+|---|---|
+| はじめての星空観察 | 9月15日 |
+| 毎日の煮もの | 9月15日 |
+
+:btn[貸し出す]{primary} :btn[取り消す]
+:::
+
+:::frame phone caption="利用者に届くお知らせ"
+**予約した本が届きました**
+
+「庭にくる鳥の図鑑」を受付で預かっています。
+
+- 期限：9月8日
+- 場所：1階の受付
+
+:btn[地図を見る]{primary}
+:::
+::::
+
+## 理解の確認
+
+<h3 id="block-glossary" data-example="block-glossary"><code>glossary</code> 用語集</h3>
+
+::::example 言葉の意味をまとめる desc="本文に同じ言葉が出てくると、各章の最初の1か所に説明の吹き出しが付きます。"
+館内にない本は、相互貸借で取り寄せます。
+
+:::glossary
+- **相互貸借**（そうごたいしゃく）: 図書館どうしで本を貸し借りする仕組みです。
+- **蔵書点検**（ぞうしょてんけん）: 棚の本と記録が合っているかを確かめる作業です。
+:::
+::::
+
+<h3 id="block-checklist" data-example="block-checklist"><code>checklist</code> 確認項目</h3>
+
+::::example 閉館前の作業を確かめる desc="チェックの状態は、このブラウザーに保存されます。1ページに複数置くときは `id` を分けます。"
+:::checklist 閉館前の確認 id=closing
+- 返却ポストの本をすべて読み取った
+- 予約の棚から期限の過ぎた本を下げた
+- 受付の画面からログアウトした
+:::
+::::
+
+<h3 id="block-quiz" data-example="block-quiz"><code>quiz</code> 理解度の確認</h3>
+
+::::example 読んだ内容を確かめる desc="正解に `[x]` を付けます。`>` の行は、答えた後に出る解説です。"
+:::quiz 返却日が休館日に当たるとき、返却日はどうなりますか？
+- [ ] 前の開館日に早まる
+- [x] 次の開館日に延びる
+- [ ] 変わらない
+
+> 休館日を過ぎた最初の開館日が、新しい返却日になります。
+:::
+::::
+
+<h3 id="block-faq" data-example="block-faq"><code>faq</code> よくある質問</h3>
+
+::::example 質問と答えを並べる desc="`###` の見出しが質問になります。「すべて開く」でまとめて読めます。"
+:::faq
+### カードを忘れても借りられますか？
+はい。受付で氏名と連絡先を確かめてから貸し出します。
+
+### 家族の本を代わりに返せますか？
+はい。返却にカードは要りません。
+
+### 本を汚してしまいました。
+そのまま受付にお持ちください。ご自分で直す必要はありません。
+:::
+::::
+
+<h3 id="block-sources" data-example="block-sources"><code>sources</code> 出典</h3>
+
+::::example 参考にした資料を示す desc="リンクの横に、接続先の名前が表示されます。"
+:::sources
+- [利用の手引き](https://example.com/library/guide) — 貸出の冊数と期間
+- [開館日の一覧](https://example.org/library/calendar) — 2026年度の休館日
+:::
+::::
+
+<h3 id="block-example" data-example="block-example"><code>example</code> 書き方の見本</h3>
+
+:::::example 表示と書き方を並べる stack desc="このページの見本も、このタグで作っています。中にタグを書くときは、外側のコロンを増やします。"
+::::example お知らせの書き方 tag=":::note" desc="受付で使う文面の見本です。"
+:::note 臨時の休館
+9月20日は、設備の点検のため休館します。
+:::
+::::
+:::::
+
+## 行内のタグ
+
+<h3 id="inline-status" data-example="inline-status"><code>status</code> 状態</h3>
+
+::::example 作業の状態をそろえて示す desc="完了、進行中、未着手、予定、保留、中止、要確認などの言葉に、印と色が付きます。"
+| 作業 | 状態 |
+|---|---|
+| 一般書の登録 | :status[完了] |
+| 児童書の登録 | :status[進行中] |
+| 地域資料の登録 | :status[要確認] |
+| 案内の印刷 | :status[未着手] |
+::::
+
+<h3 id="inline-badge" data-example="inline-badge"><code>badge</code> 札</h3>
+
+::::example 短い分類を添える desc="`tone` で色、`icon` でアイコンを指定します。"
+予約の通知 :badge[新機能]{tone=accent}、紙の台帳 :badge[9月で終了]{tone=warning icon=clock}、夜間の集計 :badge[自動]{tone=info}
+::::
+
+<h3 id="inline-fact" data-example="inline-fact"><code>fact</code> 確認済みの事実</h3>
+
+::::example 確かめたことを示す desc="記録や実測で裏付けたことに付けます。"
+8月の貸出は2,320冊でした。:fact[集計表で確認済み]
+::::
+
+<h3 id="inline-guess" data-example="inline-guess"><code>guess</code> 推測</h3>
+
+::::example まだ確かめていないことを区別する desc="事実と混ざらないように、推測に付けます。"
+夏休みの自由研究で、自然の本の貸出が増えたと考えられます。:guess[利用者には未確認]
+::::
+
+<h3 id="inline-mark" data-example="inline-mark"><code>mark</code> 目立たせる</h3>
+
+::::example 文の中の要点に印を付ける desc="蛍光ペンのように、読み飛ばしてほしくない言葉を目立たせます。"
+取り置きの期限は、お知らせが届いた日から :mark[7日間] です。
+::::
+
+<h3 id="inline-abbr" data-example="inline-abbr"><code>abbr</code> 略語</h3>
+
+::::example 略語の意味をその場で伝える desc="言葉を選ぶと `title` の説明が吹き出しで出ます。"
+本の裏にある :abbr[ISBN]{title="国際標準図書番号。本を見分けるための13桁の番号です。"} を読み取ります。
+::::
+
+<h3 id="inline-term" data-example="inline-term"><code>term</code> 用語</h3>
+
+::::example 用語集の説明を呼び出す desc="自動の吹き出しでは足りない場所に、自分で付けられます。用語集と一緒に使います。"
+棚の番号は :term[請求記号] で探します。背表紙の下のラベルにも :term[請求記号] があります。
+
+:::glossary
+- **請求記号**（せいきゅうきごう）: 本の置き場所を表す番号です。
+:::
+::::
+
+<h3 id="inline-copy" data-example="inline-copy"><code>copy</code> コピーできる値</h3>
+
+::::example 番号を写し間違えないようにする desc="押すと値がコピーされます。"
+問い合わせのときは、予約番号 :copy[R-1042] を伝えてください。
+::::
+
+<h3 id="inline-kbd" data-example="inline-kbd"><code>kbd</code> キー操作</h3>
+
+::::example 押すキーを示す desc="`+` でつなぐと、同時に押すキーになります。"
+:kbd[Ctrl + F] で本を探し、:kbd[Enter] で選びます。
+::::
+
+<h3 id="inline-btn" data-example="inline-btn"><code>btn</code> 画面のボタン</h3>
+
+::::example 押すボタンを文中で示す desc="説明のための見た目で、押しても動きません。`{primary}` と `{danger}` で種類を分けます。"
+内容を確かめて :btn[貸し出す]{primary} を押します。やめるときは :btn[戻る]、記録を消すときは :btn[削除]{danger} です。
+::::
+
+<h3 id="inline-progress" data-example="inline-progress"><code>progress</code> 小さな進み具合</h3>
+
+::::example 表の中に割合を入れる desc="0から100の数を書きます。"
+| 分類 | 登録の進み具合 |
+|---|---|
+| 一般書 | :progress[100] |
+| 児童書 | :progress[70] |
+| 地域資料 | :progress[25] |
+::::
+
+<h3 id="inline-icon" data-example="inline-icon"><code>icon</code> アイコン</h3>
+
+::::example 文中に印を添える desc="意味が伝わるように、言葉と一緒に使います。"
+:icon[book] 貸出　:icon[bell] お知らせ　:icon[calendar] 開館日　:icon[search] 本を探す
+::::
+
+<h3 id="inline-ref" data-example="inline-ref"><code>ref</code> 図への参照</h3>
+
+::::example 本文から図へ案内する stack desc="図の `id` を書くと、図番号のリンクになります。パソコンでは、指すと図の縮小版が出ます。"
+返却された本は、予約の有無で置き場所が変わります。:ref[return-flow] を見てください。
+
+```plantuml id=return-flow
+@startuml
+title 返却された本の行き先
+left to right direction
+rectangle "返却の受付" as Desk
+rectangle "予約の棚" as Hold
+rectangle "元の棚" as Shelf
+Desk --> Hold : 予約がある
+Desk --> Shelf : 予約がない
+@enduml
+```
+::::
+
+## コードと図の囲み
+
+<h3 id="code-fence" data-example="code-fence">コードブロック</h3>
+
+::::example コードと差分を見せる stack desc="言語名の後に、ファイル名の `title`、強調する行の `{…}`、行番号の `ln` を付けられます。`diff` は追加と削除の行に色が付きます。"
+```ts title="limit.ts" {4} ln
+const MAX_BOOKS = 10;
+
+export function canBorrow(current: number, added: number): boolean {
+  return current + added <= MAX_BOOKS;
+}
+```
+
+```diff title="limit.ts"
+-const MAX_BOOKS = 8;
++const MAX_BOOKS = 10;
+```
+::::
+
+<h3 id="diagram-plantuml" data-example="diagram-plantuml"><code>plantuml</code> 図</h3>
+
+::::example 登場人物のやり取りを描く stack desc="図を押すと拡大します。拡大した後はドラッグで動かせ、Esc キーで閉じます。"
+予約した本が返ると、システムが利用者に知らせます。
+
+```plantuml id=reservation
+@startuml
+title 予約から受け取りまで
+actor "利用者" as Reader
+participant "受付" as Desk
+participant "貸出システム" as System
+database "貸出の記録" as Records
+Reader -> System : 本を予約する
+System -> Records : 順番を記録する
+System --> Reader : 予約番号を示す
+... 前の人が返却する ...
+Desk -> System : 返却された本を読み取る
+System -> Records : 次の予約を調べる
+Records --> System : 予約した人
+System -> Reader : 届いたことをメールで知らせる
+System --> Desk : 予約の棚へ置くよう示す
+Reader -> Desk : 7日以内に受け取る
+Desk -> System : 貸出を記録する
+@enduml
+```
+::::
+
+<h3 id="diagram-puml" data-example="diagram-puml"><code>puml</code> 図の短い書き方</h3>
+
+::::example 本の状態の移り変わりを描く stack desc="`puml` は `plantuml` と同じ働きをします。"
+本は「貸出できる」と「貸出中」を行き来し、予約があれば「取り置き中」に移ります。
+
+```puml id=book-state
+@startuml
+title 本の状態
+state "貸出できる" as Available
+state "貸出中" as Lent
+state "取り置き中" as Held
+[*] --> Available : 登録
+Available --> Lent : 貸し出す
+Lent --> Available : 返却（予約なし）
+Lent --> Held : 返却（予約あり）
+Held --> Lent : 予約した人が借りる
+Held --> Available : 7日を過ぎる
+@enduml
+```
+::::
+</script>
+<script src="./v1/document-design.js"></script>
+</body>
+</html>
