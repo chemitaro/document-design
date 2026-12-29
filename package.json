@@ -14,6 +14,7 @@
     "scripts/explanatory-html.mjs",
     "scripts/validate-plantuml-html.mjs",
     "scripts/browser-parts.mjs",
+    "scripts/vendors.mjs",
     "scripts/check.mjs",
     "scripts/manuscript.mjs",
     "scripts/plant.mjs",

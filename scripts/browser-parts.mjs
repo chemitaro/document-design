@@ -1,13 +1,15 @@
 // 配信用スクリプトを読み込む HTML で、CLI と組立処理が共有する部分。
 
 import { createManuscript } from "./manuscript.mjs";
+import { createVendors } from "./vendors.mjs";
 
 export function assembleRuntime(source, { manual = false } = {}) {
   const marker = "/* document-design:manuscript */";
   if (!source.includes(marker) || source.indexOf(marker) !== source.lastIndexOf(marker)) {
     throw new Error("ds.js の manuscript 挿入位置が1か所ではありません");
   }
-  return source.replace(marker, () => `assembly.manual = ${manual === true};
+  const vendors = manual === true ? `\n  assembly.createVendors = ${createVendors};` : "";
+  return source.replace(marker, () => `assembly.manual = ${manual === true};${vendors}
   assembly.createManuscript = ${createManuscript};`);
 }
 

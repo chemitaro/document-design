@@ -3,12 +3,16 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import { assembleRuntime } from "../scripts/browser-parts.mjs";
-import { createPage } from "./support/mini-dom.mjs";
+import { createPage, Event } from "./support/mini-dom.mjs";
 
 const read = name => readFileSync(new URL("../assets/design-system/" + name, import.meta.url), "utf8");
 const template = read("ds.js");
 const manual = assembleRuntime(template, { manual: true });
 const marked = read("vendor/marked.umd.js");
+const drawing = "~~~plantuml\n@startuml\nA -> B\n@enduml\n~~~";
+const sample = drawing + "\n\n~~~js\nlet x = 1;\n~~~";
+const svg = '<svg width="120" height="40"><text>月</text></svg>';
+const highlighter = { getLanguage: () => true, highlight: text => ({ value: "<span>" + text + "</span>" }) };
 const source = body => '<script type="text/markdown" id="ds-source">\n---\ntitle: 観察\n---\n\n' + body + '\n</script>';
 
 function host(body = "本文", { head = "", script = el => el.onerror(), ...options } = {}) {
@@ -38,6 +42,54 @@ test("duplicate id messages and their targets count leading blank lines exactly 
     assert.equal(duplicate.line, 13);
     assert.match(duplicate.message, /「moon」は7行目/);
   }
+});
+
+function ready(body, options) {
+  const page = host(body, options);
+  page.run(manual);
+  page.run(marked);
+  page.finish();
+  return page;
+}
+
+test("without permission no script, font, preconnect or diagnostic request leaves the host", async () => {
+  for (const network of [undefined, "none", "unknown", true]) {
+    const requests = [];
+    const { context, document } = ready(sample + "\n\n![図](moon.png)", {
+      head: '<meta name="ds-vendor-base" content="https://other.test/"><meta name="network" content="cdn">',
+      script(el) { requests.push(el.src); el.onerror(); },
+      globals: { fetch: async url => { requests.push(url); throw new Error(); } }
+    });
+    document.fonts.load = async () => { requests.push("font"); };
+    const pending = context.DS.start({ network, vendorBase: "/files/" });
+    await new Promise(resolve => setImmediate(resolve));
+    document.querySelector("img").dispatchEvent(new Event("error"));
+    const report = await pending;
+    assert.deepEqual(requests, []);
+    assert.equal(document.head.querySelector("link"), null);
+    assert.equal(report.status, "ok");
+    assert.ok(report.external.some(e => e.code === "diagram-library"));
+    assert.ok(report.external.some(e => e.code === "highlight"));
+    assert.equal(report.errors.length, 0);
+    assert.match(document.querySelector(".ds-diagram__error").textContent, /描画部品/);
+    assert.equal(document.querySelector(".ds-code code").textContent, "let x = 1;");
+  }
+});
+
+test("host supplied libraries work without requests", async () => {
+  const requests = [];
+  const { context, document } = ready(sample, {
+    script(el) { requests.push(el.src); el.onerror(); },
+    globals: { hljs: highlighter }
+  });
+  const report = await context.DS.start({ plantuml: { renderToString: (_, ok) => ok(svg) } });
+  assert.deepEqual(requests, []);
+  assert.equal(report.status, "ok");
+  assert.equal(report.external.length, 0);
+  assert.equal(context.__dsState.vendor.plantuml, "embedded");
+  assert.equal(context.__dsState.vendor.hljs, "embedded");
+  assert.equal(document.querySelector(".ds-diagram svg").textContent, "月");
+  assert.equal(document.querySelector(".ds-code code span span").textContent, "let x = 1;");
 });
 
 test("manual startup registers synchronously, waits for dependencies and renders once", async () => {

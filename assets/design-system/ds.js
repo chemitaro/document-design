@@ -5,6 +5,7 @@
   /* document-design:manuscript */
   if (window.__dsState || (assembly.manual && window.__dsBrowserLoaded)) return;
   let syntax;
+  let vendors;
 
   const VERSION = "1.1.1";
   const PLANTUML_URL = "https://unpkg.com/@plantuml/core@1.2026.6";
@@ -1883,10 +1884,11 @@
     const blocks = [...article.querySelectorAll(".ds-code[data-lang]")].filter(b => b.dataset.lang && !["text", "txt", "diff"].includes(b.dataset.lang));
     if (!blocks.length) return;
     try {
-      if (!window.hljs) await loadScript(HLJS_URL);
+      if (vendors) await vendors.highlight();
+      else if (!window.hljs) await loadScript(HLJS_URL);
     } catch (error) {
       console.warn(`コードの色分けを読み込めませんでした。色なしで表示します。${error.message}`);
-      reportUnavailable("highlight", { code: "highlight", resource: HLJS_URL, message: "コードの色分けを取得できませんでした。" });
+      reportUnavailable("highlight", { code: "highlight", resource: vendors ? null : HLJS_URL, message: "コードの色分けを取得できませんでした。" });
       return;
     }
     for (const block of blocks) {
@@ -1978,6 +1980,7 @@
   let plantumlModule = null;
   async function loadPlantUML() {
     if (plantumlModule) return plantumlModule;
+    if (vendors) return plantumlModule = await vendors.diagram();
     await loadScript(`${PLANTUML_URL}/viz-global.js`);
     plantumlModule = await import(`${PLANTUML_URL}/plantuml.js`);
     return plantumlModule;
@@ -2023,16 +2026,18 @@
     updateStatus();
     if (!diagrams.length) { st.completed = true; if (!assembly.manual) state.completed = true; updateStatus(); return; }
     // 図の文字幅を正しく測るため、UDフォントの読み込みを待ってから描画する
-    if (document.fonts?.load) {
+    if ((!vendors || vendors.fonts) && document.fonts?.load) {
       await Promise.race([document.fonts.load(`14px "${PLANTUML_SKIN.font}"`), new Promise(r => setTimeout(r, 3000))]).catch(() => {});
     }
     let mod;
     try {
       mod = await loadPlantUML();
     } catch (error) {
-      for (const d of diagrams) showDiagramError(document.getElementById(d.id), "PlantUMLの描画部品を読み込めませんでした。インターネット接続を確認してください。");
+      const reason = vendors ? "PlantUMLの描画部品がありません。部品の配置と読み込みの設定を確認してください。"
+        : "PlantUMLの描画部品を読み込めませんでした。インターネット接続を確認してください。";
+      for (const d of diagrams) showDiagramError(document.getElementById(d.id), reason);
       plantumlUnavailable = true;
-      reportUnavailable("diagram-library", { code: "diagram-library", resource: PLANTUML_URL, message: "図の描画部品を取得できませんでした。" });
+      reportUnavailable("diagram-library", { code: "diagram-library", resource: vendors ? null : PLANTUML_URL, message: "図の描画部品を取得できませんでした。" });
       st.errors.push(error.message);
       st.completed = true;
       updateStatus();
@@ -2727,6 +2732,7 @@
     if (isBlocked(url.href)) return null;
     if (url.protocol === "data:") return "invalid";
     if (url.protocol === "file:") return location.protocol === "file:" ? "unreadable" : null;
+    if (assembly.manual) return null; // ホストのページから診断のための再送信をしない
     if (url.origin !== location.origin || !/^https?:$/.test(url.protocol) || navigator.onLine === false) return null;
     try {
       const response = await fetch(url.href, { method: "HEAD", cache: "no-store", signal: AbortSignal.timeout(8000) });
@@ -3011,12 +3017,16 @@
     }
     state.ready = true;
     finishCheck("render");
-    highlightCode(article);
+    if (vendors) {
+      pending.add("highlight");
+      highlightCode(article).finally(() => finishCheck("highlight"));
+    } else highlightCode(article);
     renderDiagrams().finally(() => finishCheck("diagrams"));
   }
 
   // 待つのは描画に入る前だけ。期限切れの Promise が後で完了しても起動しない。
-  async function prepare({ waitFor, timeoutMs = 10000, code, sourceFormat: format = "v1" }) {
+  async function prepare(options) {
+    const { waitFor, timeoutMs = 10000, code, sourceFormat: format = "v1" } = options;
     if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 300000) {
       throw new RangeError("timeoutMs は 1〜300000 の整数で指定してください。");
     }
@@ -3042,6 +3052,7 @@
     )) throw new Error("window.DSCode のコード表示・コピー機能がありません。");
     if (!document.getElementById("ds-source")) throw new Error("ds-source がありません。");
     syntax = assembly.createManuscript(window.marked);
+    vendors = assembly.createVendors(options, state.vendor);
     sourceFormat = format;
     codeTools = code === true ? window.DSCode : null;
   }
@@ -3049,7 +3060,7 @@
   if (assembly.manual) {
     applyTheme();
     applyFontSize();
-    Object.assign(state, { phase: "idle", error: null });
+    Object.assign(state, { phase: "idle", error: null, vendor: { plantuml: null, hljs: null } });
     let start;
     DS.start = (options = {}) => {
       if (start) return start;
