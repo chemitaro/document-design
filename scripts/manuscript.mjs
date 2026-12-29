@@ -49,18 +49,23 @@ export function createManuscript(marked) {
       "search book question trendUp trendDown download target branch terminal globe mail card cart pencil calendar table " +
       "history sparkle move gauge list pause circle type flag sortAsc sortDesc").split(" ")
   };
-  // ds.js の前置きは1行の値とタグの配列だけを扱う。
-  function frontmatter(lines, fragment, report) {
-    const fail = (line, message, fix) => report("frontmatter", line, message, fix);
+  // 描画と検査で同じ行を読み、検査時だけ形式の誤りを報告する。
+  function parseFrontmatter(src, fragment = false, report) {
+    const lines = src.split("\n");
+    const fail = (line, message, fix) => report?.("frontmatter", line, message, fix);
     if (!/^---[ \t]*$/.test(lines[0])) {
       if (!fragment) fail(1, "原稿に前置きがありません。", "先頭に ---、title: 題名、--- を1行ずつ書いてください。");
-      return 0;
+      return { meta: {}, body: src };
     }
-    const end = lines.findIndex((line, i) => i && /^---[ \t]*$/.test(line));
+    // 従来の描画は前置きが1行以上ある場合だけ外す。検査は空の前置きも診断する。
+    const end = lines.findIndex((line, i) => i >= (report ? 1 : 2) && /^---[ \t]*$/.test(line));
     if (end < 0) {
       fail(1, "前置きに終端がありません。", "本文の直前に --- だけの行を入れてください。");
-      return 1;
+      return { meta: {}, body: report ? lines.slice(1).join("\n") : src };
     }
+    const meta = Object.create(null);
+    const unquote = s => s.replace(/^["']|["']$/g, "");
+    let current;
     const seen = new Set();
     const scalar = value => /^["']/.test(value)
       ? value.length > 1 && value.at(-1) === value[0] && value.slice(1, -1).trim()
@@ -69,9 +74,21 @@ export function createManuscript(marked) {
     for (let i = 1; i < end; i++) {
       const row = lines[i];
       if (!row.trim() || /^\s*#/.test(row)) continue;
-      const item = /^\s+-\s+(.+)$/.exec(row);
-      if (tags && item && scalar(item[1].trim())) continue;
+      const item = /^\s+-\s+(.*)$/.exec(row);
+      if (item && current) {
+        if (!Array.isArray(meta[current])) meta[current] = [];
+        meta[current].push(unquote(item[1].trim()));
+        if (tags && scalar(item[1].trim())) continue;
+      }
       const field = /^([\w-]+)\s*:\s*(.*)$/.exec(row);
+      if (field) {
+        current = field[1];
+        const value = field[2].trim();
+        meta[current] = value.startsWith("[") && value.endsWith("]")
+          ? value.slice(1, -1).split(",").map(s => unquote(s.trim())).filter(Boolean)
+          : value === "" ? [] : unquote(value);
+      }
+      if (!report) continue;
       if (!field || !rules.frontmatter.includes(field[1])) {
         fail(i + 1, "前置きの項目を読み取れません。", "「項目: 値」の形で " + rules.frontmatter.join("、") + " を使ってください。");
         continue;
@@ -92,7 +109,7 @@ export function createManuscript(marked) {
       }
     }
     if (!seen.has("title")) fail(1, "題名がありません。", "前置きに title: 題名 を追加してください。");
-    return end + 1;
+    return { meta: { ...meta }, body: lines.slice(end + 1).join("\n") };
   }
 
   const engine = new marked.Marked({ gfm: true, breaks: false });
@@ -100,49 +117,53 @@ export function createManuscript(marked) {
     const m = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
     return m && !(m[1][0] === "`" && m[2].includes("`")) ? m[1] : null;
   };
-  const closes = (line, fence) => {
+  const isFenceClose = (line, fence) => {
     const end = /^ {0,3}(`{3,}|~{3,})\s*$/.exec(line)?.[1];
-    return end && end[0] === fence[0] && end.length >= fence.length;
+    return Boolean(end && end[0] === fence[0] && end.length >= fence.length);
   };
-  const open = /^(:{3,})([^:\s]+)(?:[ \t]+([^\n]*))?/;
-  const close = /^(:{3,})[ \t]*$/;
+  // 検査では不正な名前や個数の違う終端もトークンに残し、その行を診断する。
+  function directiveToken(src, checking) {
+    if (!src.startsWith(":::")) return;
+    const open = checking ? /^(:{3,})([^:\s]+)(?:[ \t]+([^\n]*))?/ : /^(:{3,})([a-z][\w-]*)[^\S\n]*([^\n]*)/;
+    const close = checking ? /^(:{3,})[ \t]*$/ : /^(:{3,})[^\S\n]*$/;
+    const head = open.exec(src);
+    if (!head) {
+      if (!checking) return;
+      return { type: "closing", raw: /^:{3,}[^\n]*(?:\n|$)/.exec(src)[0] };
+    }
+    const stack = [head[1]];
+    let fence, end;
+    const body = [];
+    let length = 0;
+    for (const row of src.matchAll(/[^\n]+(?:\n|$)|\n/g)) {
+      length += row[0].length;
+      if (!row.index) continue;
+      const line = row[0].replace(/\n$/, "");
+      if (fence) {
+        if (isFenceClose(line, fence)) fence = null;
+      } else if (!(fence = fenceOpen(line))) {
+        const child = open.exec(line);
+        if (child) stack.push(child[1]);
+        const tail = close.exec(line);
+        if (tail && (tail[1] === stack.at(-1) || (checking && stack.length === 1))) {
+          stack.pop();
+          if (!stack.length) { end = tail[1]; break; }
+        }
+      }
+      body.push(line);
+    }
+    if (!checking && !end && src.endsWith("\n")) body.push("");
+    return { type: "directive", raw: src.slice(0, length), fence: head[1], name: head[2],
+      args: head[3]?.trim() || "", body: body.join("\n"), end, count: body.length };
+  }
+  const readDirective = src => directiveToken(src, false);
   const block = {
     name: "directive", level: "block",
     start(src) {
       const i = src.indexOf("\n:::");
       if (i >= 0) return i + 1;
     },
-    tokenizer(src) {
-      if (!src.startsWith(":::")) return;
-      const head = open.exec(src);
-      if (!head) {
-        const raw = /^:{3,}[^\n]*(?:\n|$)/.exec(src)[0];
-        return { type: "closing", raw };
-      }
-      const stack = [head[1]];
-      let fence, end;
-      const body = [];
-      let length = 0;
-      for (const row of src.matchAll(/[^\n]+(?:\n|$)|\n/g)) {
-        length += row[0].length;
-        if (!row.index) continue;
-        const line = row[0].replace(/\n$/, "");
-        if (fence) {
-          if (closes(line, fence)) fence = null;
-        } else if (!(fence = fenceOpen(line))) {
-          const child = open.exec(line);
-          if (child) stack.push(child[1]);
-          const tail = close.exec(line);
-          if (tail && (tail[1] === stack.at(-1) || stack.length === 1)) {
-            stack.pop();
-            if (!stack.length) { end = tail[1]; break; }
-          }
-        }
-        body.push(line);
-      }
-      return { type: "directive", raw: src.slice(0, length), fence: head[1], name: head[2],
-        args: head[3]?.trim() || "", body: body.join("\n"), end, count: body.length };
-    }
+    tokenizer(src) { return directiveToken(src, true); }
   };
   const inline = {
     name: "inlineDirective", level: "inline",
@@ -161,7 +182,7 @@ export function createManuscript(marked) {
   engine.use({ extensions: [block, inline] });
 
   function parameters(text, rule, problem) {
-    const attrs = Object.create(null), words = [];
+    const attrs = problem ? Object.create(null) : {}, words = [];
     // 描画時に題名へ入る語だけを対象にする。api の語はメソッドとパス。
     const isLabelWord = word => rule.label && rule !== rules.blocks.api && word?.trim() &&
       !word.includes("=") && !rule.flags?.includes(word);
@@ -170,15 +191,20 @@ export function createManuscript(marked) {
     for (const m of text.matchAll(pattern)) {
       const adjacent = m.index > 0 && !/\s/.test(text[m.index - 1]);
       const continuesLabel = quotedLabel && isLabelWord(m[7]) && !/["'{}]/.test(m[7]);
-      if ((adjacent && !continuesLabel) || (m[7] && (/^['"]/.test(m[7]) || m[7].includes("=")))) {
+      if (problem && ((adjacent && !continuesLabel) || (m[7] && (/^['"]/.test(m[7]) || m[7].includes("="))))) {
         problem("arguments", "指定「" + m[0] + "」を読み取れません。", "項目=値 と書き、空白や = を含む題名は引用符で囲んでください。");
       } else if (m[1] !== undefined) {
-        if (Object.hasOwn(attrs, m[1])) problem("duplicate-attribute", m[1] + " が重複しています。", "同じ項目を1つにまとめてください。");
+        if (Object.hasOwn(attrs, m[1])) problem?.("duplicate-attribute", m[1] + " が重複しています。", "同じ項目を1つにまとめてください。");
         attrs[m[1]] = m[2] ?? m[3] ?? m[4];
       } else words.push(m[5] ?? m[6] ?? m[7]);
-      quotedLabel = !adjacent && isLabelWord(m[5] ?? m[6]);
+      quotedLabel = problem && !adjacent && isLabelWord(m[5] ?? m[6]);
     }
     return { attrs, words };
+  }
+
+  function parseAttrs(text = "") {
+    const { attrs, words } = parameters(String(text));
+    return { attrs, words, label: words.join(" "), flags: new Set(words) };
   }
 
   const number = s => /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(s) && Number.isFinite(Number(s));
@@ -247,12 +273,25 @@ export function createManuscript(marked) {
     });
   }
 
+  // 開始タグ直後の改行だけを枠に含める。前置きまでの空行は原稿の行数に残す。
+  function readSource(text, sourceFormat = "v1") {
+    const written = text.replace(/\r\n?/g, "\n").replace(/^\n/, "");
+    const encoded = written.replace(/^\s*\n/, "");
+    const start = written.length - encoded.length;
+    // 旧形式は閉じタグの直前の1本だけを戻す。コメントや既存の逆斜線は推測で変えない。
+    const decoded = sourceFormat === "specdock"
+      ? written.replace(/<\\\/script/gi, "<\/script")
+      : written.replace(/<\\(\\*)(?=\/script|!--)/gi, "<$1");
+    return { written, encoded, markdown: decoded.slice(start), rows: decoded.split("\n"),
+      offset: newlines(written.slice(0, start)) };
+  }
+
   function validateManuscript(markdown, options = {}) {
     const custom = registrations(options);
     const errors = [], diagrams = [], components = [], links = [];
     const report = (code, line, message, fix) => errors.push({ code, line, message, fix });
-    const lines = markdown.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n").split("\n");
-    const start = frontmatter(lines, options.fragment, report);
+    const source = markdown.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
+    const { body } = parseFrontmatter(source, options.fragment, report);
     options.rawSource?.split(/\r\n?|\n/).forEach((row, i) => {
       if (/<\/script/i.test(row)) report("raw-script", i + 1, "原稿の途中で script 要素が閉じるおそれがあります。", "HTML 内では <\\/script と書いてください。");
       if (/<\!--/.test(row)) report("raw-comment", i + 1, "原稿に保護されていないコメント開始記号があります。", "HTML 内では <\\!-- と書いてください。");
@@ -575,7 +614,7 @@ export function createManuscript(marked) {
       const name = lang.toLowerCase(), line = t.line, endLine = line + rows.length - 1;
       const component = { kind: "code", name, line, endLine };
       components.push(component);
-      if (rows.length < 2 || !closes(rows.at(-1), fence)) {
+      if (rows.length < 2 || !isFenceClose(rows.at(-1), fence)) {
         report("unclosed-fence", line, "コードの囲みが閉じていません。", "末尾に " + fence + " だけの行を追加してください。");
         return;
       }
@@ -639,7 +678,7 @@ export function createManuscript(marked) {
         else if (t.type !== "image" && (t.items || t.tokens)) walk(t.items || t.tokens, parent);
       }
     }
-    walk(locate(engine.lexer(lines.slice(start).join("\n")), start + 1), null, true);
+    walk(locate(engine.lexer(body), newlines(source.slice(0, source.length - body.length)) + 1), null, true);
     for (const h of headings) slug(h.text, h.line);
     for (const image of images) slug(image.text, image.line, "fig-");
     if (!options.fragment) {
@@ -658,5 +697,5 @@ export function createManuscript(marked) {
     errors.sort((a, b) => a.line - b.line);
     return { errors, diagrams, components, links };
   }
-  return { rules, validateManuscript };
+  return { rules, readSource, parseFrontmatter, fenceOpen, isFenceClose, readDirective, parseAttrs, validateManuscript };
 }
