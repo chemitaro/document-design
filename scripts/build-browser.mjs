@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { FALLBACK_NOTICE, FALLBACK_STYLE, FONT_URL, PREFLIGHT, PIN, FIXED_URL } from "./browser-parts.mjs";
+import { assembleRuntime, FALLBACK_NOTICE, FALLBACK_STYLE, FONT_URL, PREFLIGHT, PIN, FIXED_URL } from "./browser-parts.mjs";
 
 const packageDirectory = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -71,7 +71,7 @@ function start(parts) {
 
 export async function buildBrowser() {
   const read = path => readFile(join(packageDirectory, path), "utf8");
-  const [css, runtime, marked, ...licenses] = await Promise.all([
+  const [css, template, marked, ...licenses] = await Promise.all([
     "assets/design-system/ds.css",
     "assets/design-system/ds.js",
     "assets/design-system/vendor/marked.umd.js",
@@ -79,6 +79,7 @@ export async function buildBrowser() {
     "THIRD_PARTY_NOTICES.md",
     "assets/design-system/vendor/marked.LICENSE.md"
   ].map(read));
+  const runtime = assembleRuntime(template);
   const version = /const VERSION = "([^"]+)"/.exec(runtime)?.[1];
   if (!version) throw new Error("assets/design-system/ds.js に VERSION がありません");
   const notice = licenses.map(text => text.trimEnd()).join("\n\n");

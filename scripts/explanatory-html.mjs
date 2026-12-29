@@ -2,10 +2,12 @@
 // 説明資料（契約v3）を作成・更新する。本文は <script type="text/markdown" id="ds-source"> に入れ、
 // 既定は公開スクリプトを読み込み、--inline で主要部品をすべて内包する。
 
+import { isUtf8 } from "node:buffer";
+import { createHash } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { FALLBACK_NOTICE, FALLBACK_STYLE, FONT_URL, PREFLIGHT, SCRIPT_TAG, decodeSource, renderSource, renderer } from "./browser-parts.mjs";
+import { assembleRuntime, FALLBACK_NOTICE, FALLBACK_STYLE, FONT_URL, PREFLIGHT, SCRIPT_TAG, decodeSource, renderSource, renderer } from "./browser-parts.mjs";
 
 const packageDirectory = join(dirname(fileURLToPath(import.meta.url)), "..");
 const designDirectory = join(packageDirectory, "assets", "design-system");
@@ -21,19 +23,19 @@ const USAGE = `Usage:
   document-design upgrade FILE.html [--inline] [--check]
   document-design source FILE.html
   document-design set-source FILE.html INPUT.md
+  document-design check FILE
   document-design validate FILE.html [--chrome PATH] [--timeout-seconds N]
   document-design --version
 `;
 
 // HTMLの<script>の中で文書が途切れないように、"</script" を "<\\/script" にする（実行時に戻す）
 const guardScript = text => text.replace(/<\/script/gi, "<\\/script");
-const unguardScript = text => text.replace(/<\\\/script/gi, "</script");
 const escapeHtml = text => text.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const frontmatterTitle = markdown => /^---\n[\s\S]*?^title:\s*(.+?)\s*$/m.exec(markdown)?.[1]?.replace(/^["']|["']$/g, "") ?? null;
 const frontmatterLang = markdown => /^---\n[\s\S]*?^lang:\s*([A-Za-z0-9-]+)\s*$/m.exec(markdown)?.[1] ?? "ja";
 
 async function loadDesignSystem() {
-  const [css, runtime, marked, license, notices, markedLicense] = await Promise.all([
+  const [css, template, marked, license, notices, markedLicense] = await Promise.all([
     readFile(join(designDirectory, "ds.css"), "utf8"),
     readFile(join(designDirectory, "ds.js"), "utf8"),
     readFile(join(designDirectory, "vendor", "marked.umd.js"), "utf8"),
@@ -41,13 +43,14 @@ async function loadDesignSystem() {
     readFile(join(packageDirectory, "THIRD_PARTY_NOTICES.md"), "utf8"),
     readFile(join(designDirectory, "vendor", "marked.LICENSE.md"), "utf8")
   ]);
+  const runtime = assembleRuntime(template);
   const version = /const VERSION = "([^"]+)"/.exec(runtime)?.[1];
   if (!version) throw new Error("assets/design-system/ds.js に VERSION がありません");
   const licenses = [license, notices, markedLicense].join("\n");
   return { css, runtime, marked, version, licenses };
 }
 
-async function renderDocument({ markdown, extensions = "", inline = false, loader = SCRIPT_TAG }) {
+async function renderDocument({ markdown, extensions = "", inline = false, loader = SCRIPT_TAG, embedded = false }) {
   const title = frontmatterTitle(markdown) ?? "説明資料";
   const lang = frontmatterLang(markdown);
   const design = inline ? await loadDesignSystem() : null;
@@ -60,7 +63,7 @@ async function renderDocument({ markdown, extensions = "", inline = false, loade
 <title>${escapeHtml(title)}</title>`;
   const extra = extensions.trim() ? `<!-- この資料だけで使う独自の部品。upgrade しても残ります。 -->
 <script id="ds-extensions">
-${guardScript(extensions.trimEnd())}
+${embedded ? extensions : guardScript(extensions.trimEnd())}
 </script>
 ` : "";
   if (!inline) {
@@ -121,8 +124,98 @@ async function writeNewFile(path, content, force) {
 
 const readExtensions = html => {
   const match = EXTENSIONS_PATTERN.exec(html);
-  return match ? unguardScript(match[1]) : "";
+  return match?.[1] ?? "";
 };
+
+// 公開済みの単体版と同じ版表示・外枠でも、原稿の復号規則が違う資料がある。
+// ds-runtime のタグ直後と直前の改行を除いた、HTML 内の実際のバイトを照合する。
+const RUNTIME_1_0_0 = "21d714efc432ba17b4dfe9aee77ef4c06c3841d5c16fdecb7f234df804d184bb";
+function refuseEdit(reason) {
+  throw new UsageError(`${reason} 元の HTML を退避し、保存した原稿と拡張を確認してください。`);
+}
+
+async function readForEdit(file) {
+  const bytes = await readFile(file);
+  if (!isUtf8(bytes) || bytes.includes(0)) refuseEdit("UTF-8 の資料を読み取れません。");
+  return bytes.toString("utf8");
+}
+
+async function editableDocument(html) {
+  const { elements } = await import("./check.mjs");
+  const current = renderer(html);
+  if (current.error) refuseEdit("描画元または整合性ハッシュを確認できません。");
+
+  const ids = new Map();
+  const scripts = [];
+  const tags = new Map();
+  for (const el of elements(html)) {
+    const { name, attrs, text, duplicate, badStart, badEnd } = el;
+    if (badStart || badEnd || !attrs || duplicate) refuseEdit("要素が不完全か、属性が重複しています。");
+    const id = attrs.get("id");
+    if (id) {
+      if (ids.has(id)) refuseEdit("要素の id が重複しています。");
+      ids.set(id, el);
+    }
+    if (["html", "head", "title", "body"].includes(name)) {
+      if (tags.has(name)) refuseEdit("資料の外枠が重複しています。");
+      tags.set(name, el);
+    }
+    if (name !== "script") continue;
+    if (!text?.trim() && !attrs.has("src")) refuseEdit("空または未完の script があります。");
+    if (attrs.has("src")) {
+      if (!current.loader || !html.startsWith(current.loader, el.index)) refuseEdit("読み込み先が不明です。");
+      scripts.push(current.loader);
+    } else {
+      if (id !== "ds-source" && id !== "ds-licenses" && html.slice(el.index, el.start) !== `<script id="${id}">`) {
+        refuseEdit("通常とは異なる script 要素があります。");
+      }
+      scripts.push(id);
+    }
+  }
+
+  const source = ids.get("ds-source");
+  const extra = ids.get("ds-extensions");
+  const expected = current.loader ? ["ds-source", current.loader]
+    : ["ds-source", "ds-preflight", "ds-licenses", "ds-vendor-marked", "ds-runtime"];
+  if (extra) expected.push("ds-extensions");
+  if (scripts.length !== expected.length || scripts.some((name, i) => name !== expected[i]) ||
+      !source || SOURCE_PATTERN.exec(html)?.index !== source.index ||
+      EXTENSIONS_PATTERN.exec(html)?.index !== extra?.index) {
+    refuseEdit("原稿・拡張・描画部品の数か配置が不明です。");
+  }
+  if (tags.size !== 4 || tags.get("html").attrs.get("data-plantuml-contract") !== "3" ||
+      !html.startsWith('<html lang="', tags.get("html").index) ||
+      html.indexOf("<title>") !== tags.get("title").index || tags.get("title").text === undefined ||
+      !/<\/body>\s*<\/html>\s*$/i.test(html)) refuseEdit("資料の外枠が不明です。");
+
+  if (current.loader) {
+    if (ids.has("ds-style") || !ids.get("ds-fallback-style")?.text?.trim() || ids.get("ds-fallback-style").name !== "style" ||
+        ids.get("ds-fallback")?.name !== "p") {
+      refuseEdit("配信版に必要な要素がありません。");
+    }
+  } else {
+    const runtime = ids.get("ds-runtime").text;
+    if (ids.has("ds-fallback") || ids.has("ds-fallback-style") ||
+        ids.get("ds-style")?.name !== "style" || !ids.get("ds-style").text?.trim() ||
+        ids.get("ds-licenses").attrs.get("type") !== "text/plain" ||
+        !runtime.startsWith("\n") || !runtime.endsWith("\n")) refuseEdit("単体版に必要な要素がありません。");
+    const body = runtime.slice(1, -1);
+    const digest = createHash("sha256").update(body).digest("hex");
+    if (digest !== RUNTIME_1_0_0 && body !== guardScript((await loadDesignSystem()).runtime.trimEnd())) {
+      refuseEdit("古い、または未確認の描画スクリプトです。");
+    }
+  }
+  return current;
+}
+
+// 外枠と別の改行を使った原稿や拡張もある。確認済みの区画は元のまま戻す。
+function forOutput(original, next, { replaceSource = false } = {}) {
+  const output = /^[^\n]*\r\n/.test(original) ? next.replace(/\r?\n/g, "\r\n") : next;
+  const blocks = /<script (?:type="text\/markdown" )?id="(ds-source|ds-extensions)">\r?\n[\s\S]*?\r?\n<\/script>/g;
+  const saved = new Map(Array.from(original.matchAll(blocks), ([text, id]) => [id, text]));
+  if (replaceSource) saved.delete("ds-source");
+  return output.replace(blocks, (text, id) => saved.get(id) ?? text);
+}
 
 const today = () => {
   const d = new Date();
@@ -153,12 +246,13 @@ async function commandWrap(args) {
 async function commandUpgrade(args) {
   const file = args.positional[0];
   if (!file) throw new UsageError("説明資料のHTMLファイルを指定してください");
-  const html = await readFile(file, "utf8");
+  const original = args.options.check ? await readFile(file, "utf8") : await readForEdit(file);
+  const html = original.replace(/\r\n/g, "\n");
+  const current = args.options.check ? renderer(html) : await editableDocument(html);
   const markdown = readSource(html, file);
-  const current = renderer(html);
   if (current.error) throw new UsageError(current.error);
   const inline = args.options.inline || !current.loader;
-  const next = await renderDocument({ markdown, extensions: readExtensions(html), inline, loader: current.loader });
+  const next = await renderDocument({ markdown, extensions: readExtensions(html), embedded: true, inline, loader: current.loader });
   const before = VERSION_PATTERN.exec(html)?.[1] ?? "配信版";
   const after = VERSION_PATTERN.exec(next)?.[1] ?? "配信版";
   if (next === html) {
@@ -170,7 +264,7 @@ async function commandUpgrade(args) {
     process.exitCode = 3;
     return;
   }
-  await writeFile(file, next, "utf8");
+  await writeFile(file, forOutput(original, next), "utf8");
   process.stdout.write(`upgraded ${file}（${before} → ${after}）\n`);
 }
 
@@ -200,17 +294,19 @@ function parseArgs(argv) {
 async function commandSetSource(args) {
   const [file, input] = args.positional;
   if (!file || !input) throw new UsageError("説明資料のHTMLファイルと、Markdownファイルを指定してください");
-  const html = await readFile(file, "utf8");
-  readSource(html, file);
-  const markdown = await readFile(input, "utf8");
-  const title = frontmatterTitle(markdown);
+  const original = await readForEdit(file);
+  const html = original.replace(/\r\n/g, "\n");
+  await editableDocument(html);
+  const markdown = await readForEdit(input);
+  const normalized = markdown.replace(/\r\n/g, "\n");
+  const title = frontmatterTitle(normalized);
   if (!title) throw new UsageError(`${input} の先頭に、title を含む frontmatter（---）を書いてください`);
-  const lang = frontmatterLang(markdown);
+  const lang = frontmatterLang(normalized);
   const next = html
     .replace(/<html lang="[^"]*"/, () => `<html lang="${escapeHtml(lang)}"`)
     .replace(SOURCE_PATTERN, () => renderSource(markdown))
     .replace(/<title>[\s\S]*?<\/title>/, () => `<title>${escapeHtml(title)}</title>`);
-  await writeFile(file, next, "utf8");
+  await writeFile(file, forOutput(original, next, { replaceSource: true }), "utf8");
   process.stdout.write(`updated ${file}\n`);
 }
 
@@ -222,6 +318,17 @@ async function main() {
     const { version } = JSON.parse(await readFile(join(packageDirectory, "package.json"), "utf8"));
     process.stdout.write(`document-design ${version}\n`);
     return;
+  }
+  if (name === "check") {
+    if (rest.length !== 1 || !rest[0] || rest[0].startsWith("-")) {
+      throw new UsageError("使い方  document-design check FILE");
+    }
+    try {
+      const { check } = await import("./check.mjs");
+      return await check(rest[0]);
+    } catch (error) {
+      throw new UsageError(`検査を実行できません。 ${error.message}`);
+    }
   }
   if (name === "validate") {
     const { validate } = await import("./validate-plantuml-html.mjs");

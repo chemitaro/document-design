@@ -2,9 +2,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { Script } from "node:vm";
+import { assembleRuntime } from "../scripts/browser-parts.mjs";
 
 const read = path => readFileSync(new URL("../" + path, import.meta.url), "utf8").replace(/\r\n?/g, "\n");
-const source = read("assets/design-system/ds.js");
+const source = assembleRuntime(read("assets/design-system/ds.js"));
 const ds = new Script(source, { filename: "ds.js" });
 const marked = new Script(read("assets/design-system/vendor/marked.umd.js"), { filename: "marked.umd.js" });
 

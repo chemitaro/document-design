@@ -1,5 +1,15 @@
 // 配信用スクリプトを読み込む HTML で、CLI と組立処理が共有する部分。
 
+import { createManuscript } from "./manuscript.mjs";
+
+export function assembleRuntime(source) {
+  const marker = "/* document-design:manuscript */";
+  if (!source.includes(marker) || source.indexOf(marker) !== source.lastIndexOf(marker)) {
+    throw new Error("ds.js の manuscript 挿入位置が1か所ではありません");
+  }
+  return source.replace(marker, () => `const {validateManuscript,rules}=(${createManuscript})(window.marked);`);
+}
+
 export const SCRIPT_URL = "https://chemitaro.github.io/document-design/v1/document-design.js";
 export const FONT_URL = "https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap";
 
@@ -24,11 +34,24 @@ ${encodeSource(markdown.replace(/\s+$/, ""))}
 </script>`;
 
 // 通常版は同じ URL で後方互換の更新を受ける。固定版ではバイトの一致も要求する。
-export const PIN = "sha384-tV7+eshSv2AKo2KpmXa452ApUJ0KdtoEmtI94uTOUYjCpDMbJN4I1JoVRe+nx68H";
-export const FIXED_URL = "https://chemitaro.github.io/document-design/v1.0.0/document-design.js";
-export const MIRROR_URL = "https://cdn.jsdelivr.net/gh/chemitaro/document-design@v1.0.0/docs/v1.0.0/document-design.js";
+// 数値版は対応する URL とハッシュの組で許可する。公開済みの組は保持する。
+export const PIN = "sha384-+6RWPgnx2HyXcZX+zg+LyiZCkBfQzQHNEtEiNrl7UHvPeVCyVDbOvrgUoaxjlKSI";
+const pins = new Map();
+function release(version, pin) {
+  const primary = `https://chemitaro.github.io/document-design/v${version}/document-design.js`;
+  const mirror = `https://cdn.jsdelivr.net/gh/chemitaro/document-design@v${version}/docs/v${version}/document-design.js`;
+  pins.set(primary, pin);
+  pins.set(mirror, pin);
+  return [primary, mirror];
+}
+release("1.0.0", "sha384-tV7+eshSv2AKo2KpmXa452ApUJ0KdtoEmtI94uTOUYjCpDMbJN4I1JoVRe+nx68H");
+export const [FIXED_URL, MIRROR_URL] = release("1.1.0", PIN);
 export const SCRIPT_TAG = `<script src="${SCRIPT_URL}"></script>`;
-export const pinnedTag = url => `<script src="${url}" integrity="${PIN}" crossorigin="anonymous"></script>`;
+export function pinnedTag(url) {
+  if (!pins.has(url)) throw new Error("unknown document-design release URL");
+  return `<script src="${url}" integrity="${pins.get(url)}" crossorigin="anonymous"></script>`;
+}
+const allowed = new Set([SCRIPT_TAG, ...Array.from(pins.keys(), pinnedTag)]);
 
 // 原稿や拡張にあるタグの文字列は判定から除く。未知の取り込み先は勝手に変更しない。
 export function renderer(html) {
@@ -38,7 +61,7 @@ export function renderer(html) {
   if (inline && imports.length) return { error: "mixed inline and imported design" };
   if (!imports.length) return { skeleton, loader: null };
   const [loader] = imports;
-  if (imports.length !== 1 || ![SCRIPT_TAG, pinnedTag(FIXED_URL), pinnedTag(MIRROR_URL)].includes(loader)) {
+  if (imports.length !== 1 || !allowed.has(loader)) {
     return { error: "unrecognized document-design script URL or integrity attribute" };
   }
   return { skeleton, loader };

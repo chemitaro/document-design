@@ -98,12 +98,26 @@ const bootstrap = code.slice(code.indexOf("\n(function start(") + 1, code.indexO
   }
 });`;
 
-test("the build is deterministic and contains the unmodified sources and notices", async () => {
+test("the browser and Node run the same checker, with exactly one insertion", () => {
+  const marker = "/* document-design:manuscript */";
+  for (const template of ["", marker + marker]) assert.throws(() => parts.assembleRuntime(template), /manuscript/);
+  const p = page();
+  p.run(read("assets/design-system/vendor/marked.umd.js"));
+  p.run(parts.assembleRuntime(marker + "\nwindow.verify = validateManuscript;"));
+  const checked = p.context.verify("---\ntitle: 観察\n---\n\n:::unknown\n例\n:::\n\n:other[x]\n");
+  assert.deepEqual(Array.from(checked.errors, e => e.line), [5, 9]);
+  assert.ok(checked.errors.every(e => e.message && e.fix));
+  assert.equal(p.context.verify("---\ntitle: 観察\n---\n\n:::note\n例\n:::\n").errors.length, 0);
+});
+
+test("the build is deterministic and contains the assembled runtime, vendor and notices", async () => {
   assert.equal((await buildBrowser()).code, code);
   assert.equal(code.charCodeAt(0), 0xFEFF);
   assert.doesNotThrow(() => new vm.Script(code));
   assert.ok(code.includes(`document-design ${version}`));
-  for (const path of ["assets/design-system/ds.js", "assets/design-system/vendor/marked.umd.js",
+  assert.ok(code.includes(parts.assembleRuntime(read("assets/design-system/ds.js")).trimEnd()));
+  assert.ok(!code.includes("/* document-design:manuscript */"));
+  for (const path of ["assets/design-system/vendor/marked.umd.js",
     "LICENSE", "THIRD_PARTY_NOTICES.md", "assets/design-system/vendor/marked.LICENSE.md"]) {
     assert.ok(code.includes(read(path).trimEnd()), path);
   }
@@ -202,13 +216,28 @@ test("the release digest is bound to the versioned browser script", () => {
   assert.ok(readme.includes(read("examples/browser.html").trim()));
   assert.ok(readme.includes(parts.pinnedTag(parts.FIXED_URL)));
   assert.ok(readme.includes(parts.pinnedTag(parts.MIRROR_URL)));
-  assert.match(parts.MIRROR_URL, /@v1\.0\.0\/docs\/v1\.0\.0\/document-design\.js$/);
+  assert.ok(parts.MIRROR_URL.endsWith(`@v${version}/docs/v${version}/document-design.js`));
+});
+
+test("old SRI is tied to its original tag, not interchangeable with the current release", () => {
+  const old = read("docs/v1.0.0/document-design.js");
+  const pin = "sha384-" + createHash("sha384").update(old).digest("base64");
+  assert.equal(pin, "sha384-tV7+eshSv2AKo2KpmXa452ApUJ0KdtoEmtI94uTOUYjCpDMbJN4I1JoVRe+nx68H");
+  assert.notEqual(pin, parts.PIN);
+  for (const current of [parts.FIXED_URL, parts.MIRROR_URL]) {
+    const url = current.replaceAll("v" + version, "v1.0.0");
+    const legacy = `<script src="${url}" integrity="${pin}" crossorigin="anonymous"></script>`;
+    assert.equal(parts.renderer(legacy).loader, legacy);
+    assert.match(parts.renderer(legacy.replace(pin, parts.PIN)).error, /integrity/);
+    assert.match(parts.renderer(legacy.replace(url, current)).error, /integrity/);
+    assert.match(parts.renderer(legacy.replace("v1.0.0", "v1.9.9")).error, /URL/);
+  }
 });
 
 test("a release cannot overwrite an existing fixed script or accept a changed source", async t => {
   const root = mkdtempSync(join(tmpdir(), "pages-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  const fixed = join(root, "v1.0.0", "document-design.js");
+  const fixed = join(root, "v" + version, "document-design.js");
   const current = join(root, "v1", "document-design.js");
   await writePages(root, { version, code });
   assert.equal(readFileSync(fixed, "utf8"), code);

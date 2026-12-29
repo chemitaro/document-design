@@ -1,6 +1,6 @@
 # document-design
 
-特殊タグ付きの Markdown を、見出し・手順・比較表・グラフ・図のそろった読みやすい HTML 資料にする道具です。JavaScript を1本読み込むだけで、ビルドもインストールも要りません。説明資料や手順書を作る人と、資料作りを任された AI エージェントが使えます。
+特殊タグ付きの Markdown を、見出し・手順・比較表・グラフ・図のそろった読みやすい HTML 資料にする道具です。説明資料や手順書を作る人と資料作りを任された AI エージェントが、JavaScript を1本読み込むだけで使えます。タグや図を書き間違えると、ページの先頭に原稿の行番号と直し方が出ます。
 
 **[全てのタグの表示と書き方を見本ページで見る](https://chemitaro.github.io/document-design/examples.html)** ・ [タグの一覧から選ぶ](#タグの一覧)
 
@@ -157,7 +157,7 @@ lang: ja
 | [`plantuml`](docs/components.md#diagram-plantuml) | 関係・順序・構造を図で見せる | ```` ```plantuml ````<br>`@startuml`<br>`A -> B`<br>`@enduml`<br>```` ``` ```` |
 | [`puml`](docs/components.md#diagram-puml) | `plantuml` の別名。同じ図になる | ```` ```puml ````<br>`@startuml`<br>`A -> B`<br>`@enduml`<br>```` ``` ```` |
 
-図の種類と検証の方法は[図の書き方](docs/diagrams.md)にあります。
+図の種類と使えない命令は[図の書き方](docs/diagrams.md)にあります。
 
 ## 読み込みと原稿の書き方
 
@@ -167,45 +167,98 @@ lang: ja
 <script src="https://chemitaro.github.io/document-design/v1/document-design.js"></script>
 ```
 
-- 先頭の `---` の間に `title` を書き、本文の見出しには `##` を使います。改行は LF を使ってください。
+- 先頭の `---` の間に `title` を書き、本文の見出しには `##` を使います。改行は LF を使ってください。`title` のほかに書ける項目は `lead`、`lang`、`category`、`audience`、`updated`、`status`、`version`、`docid`、`tags`、`autoterms` です。
 - 手書きするときは **原稿の中の** `</script` を `<\/script`、`<!--` を `<\!--` と書きます。コード例も同じです。もともと `<` と `/script` または `!--` の間にバックスラッシュがあれば、もう一つ足します。実際に要素を閉じるタグはそのまま残します。下の CLI は原稿を保存するときにこの変換を行います。
 - 配信を受けられないときや JavaScript が無効なときは、約2秒で案内と原稿の文字が表示されます。上の `style`、案内、原稿の3つを残してください。原稿表示では保護用のバックスラッシュも見えます。ページでスタイルまで禁止されている場合はこの表示を利用できないことがあります。
 
+タグと図は、次の決まりに沿って書きます。外れた箇所の多くは、原稿の誤りとして行番号と直し方が出ます。
+
+- 値に空白があるときは `title="4月 葉の枚数"` のように `"` で囲みます。題名を付けられるタグでは、囲み忘れても誤りにならず、空白の後ろが題名として扱われます。使える属性はタグごとに決まっていて、[部品の書き方](docs/components.md)にあります。
+- `### 見出し` で区切るタグでは、見出しごとに本文を書きます。表を入れるタグでは、全ての行の列数を見出しとそろえます。
+- `chart` の値は数値だけにし、単位は `unit="枚"` で付けます。
+- `id` は文書内で重ねません。`:ref[名前]` には `id=名前` の図かグラフ、`:term[用語]` には `glossary` の同じ用語が要ります。
+- 図は1つの囲みに1つだけ書き、`@startuml` と `@enduml` のように開始行と終了行をそろえます。`!include` などの外部の取り込みは使えません。
+
+## 書き間違いを見つける
+
+原稿に誤りがあると、ページの先頭に件数と一覧が出ます。それぞれに原稿の行番号、原因、直し方、該当箇所への移動先が付き、本文は表示できるところまで表示します。一覧に従って `ds-source` を直し、再読込してください。誤りが0件なら何も出ません。
+
+- 調べるのは、タグと属性の書き方、参照先、図の文法、描画の結果です。文章の内容が正しいかどうかは判定しません。
+- 書体、図、色分けの部品を取得できなかったことは、原稿の誤りと分けて扱い、件数に入れません。
+- プログラムからは `window.DS.issues` で同じ結果を読めます。`status` は `running`、`ok`、`error` のいずれかです。`errors` の各項目に `code`、`line`、`message`、`fix`、`target` があり、`line` は行を特定できないときに `null` になります。通信の問題は `external` に入ります。`manuscript` が `checked` なら、原稿の検査まで済んでいます。
+
+ブラウザを開かずに調べるときは、次のコマンドを使います。AI エージェントに資料を任せる場合もこれで確かめられます。
+
+## コマンドで原稿を検査する
+
+```sh
+npx 'github:chemitaro/document-design#v1.1.0' check guide.html
+```
+
+**資料の提出基準は、この検査の誤りが0件であることだけです。** `OK` と表示されれば完成です。誤りが出たら、示された行を直してもう一度実行します。`draft.md` のような Markdown も、HTML も、同じように指定できます。
+
+| 終了値 | 意味 | 次にすること |
+|---:|---|---|
+| 0 | 誤りなし。標準出力は `OK` の1行だけ | 提出できます |
+| 1 | 原稿か HTML に誤りがある。標準エラー出力に行、原因、直し方が出る | 示された行を直します |
+| 2 | 使い方の誤り、ファイルを読めない、実行環境の異常。原稿の合否は出ていない | メッセージに従い、指定、Node.js、導入状態を直します |
+
+誤りは次の形で出ます。
+
+```text
+原稿 5行目　不明なブロック「unknown」です。 一覧のブロック名を使うか DS.component で登録してください。
+```
+
+`原稿` の行番号は、Markdown ではファイルの先頭を1行目とします。HTML では `ds-source` の開始タグの直後にある改行を1つだけ除き、そこからを1行目とします。開始タグと同じ行から書き始めた原稿では、その行が1行目です。どちらも、前置きの `---` より前に空行があれば、その空行も数えます。HTML の枠に誤りがあるときは、`HTML` とそのファイルの行番号が出ます。
+
+- **用意するもの：** Node.js 24.2 以上、npm の npx、Git です。初回は、CLI を GitHub から、図の検査に使う `@plantuml/core@1.2026.6` を npm から取得します。Chrome は要りません。
+- **検査の動き：** 原稿の検査は手元の Node.js で行います。原稿や拡張のコードを実行せず、外部へ送りません。図の文法も Node.js の中で調べます。
+- **拡張を使う資料：** `ds-extensions` に書いた `DS.component("名前", …)` と `DS.inline("名前", …)` の名前を読み取ります。Markdown には拡張が入らないので、`wrap` で作った HTML を検査してください。
+
+名前の似たコマンドは目的が違います。`check` の代わりにはなりません。
+
+| コマンド | 調べること | 差や誤りがあったとき |
+|---|---|---|
+| `check FILE` | 資料の原稿 | 原稿を直す |
+| `upgrade FILE.html --check` | HTML の枠がこの CLI の版と同じか。違えば終了値3 | `upgrade FILE.html` で枠を作り直す |
+| `validate FILE.html` | 表示部品や新しい拡張が実際のブラウザで動くか。通常の資料では使わない | [表示部品と拡張の検査](docs/diagrams.md#表示部品と拡張をブラウザで検査する)を参照する |
+| `npm run check` | このリポジトリの生成元と配信用 JavaScript が一致するか | `npm run build` を実行する。詳しくは末尾の「ソースから配信用 JavaScript を作る」 |
+
 ## 版を選ぶ
 
-通常の `v1` は後方互換のある修正を受け取ります。保存した HTML も次に読み込むときに表示が変わり得ます。特定の版を使う場合は、最小例の末尾の1行を次の **いずれか一つ** に置き換えます。
+通常の `v1` は後方互換のある修正を受け取ります。保存した HTML も次に読み込むときに表示が変わり得ます。書き間違いの一覧も、`v1` を読み込む保存済みの資料に付きます。特定の版を使う場合は、最小例の末尾の1行を次の **いずれか一つ** に置き換えます。
 
 ### GitHub Pages の固定版
 
 ```html
-<script src="https://chemitaro.github.io/document-design/v1.0.0/document-design.js" integrity="sha384-tV7+eshSv2AKo2KpmXa452ApUJ0KdtoEmtI94uTOUYjCpDMbJN4I1JoVRe+nx68H" crossorigin="anonymous"></script>
+<script src="https://chemitaro.github.io/document-design/v1.1.0/document-design.js" integrity="sha384-+6RWPgnx2HyXcZX+zg+LyiZCkBfQzQHNEtEiNrl7UHvPeVCyVDbOvrgUoaxjlKSI" crossorigin="anonymous"></script>
 ```
 
 ### jsDelivr から GitHub のタグを指定する場合
 
 ```html
-<script src="https://cdn.jsdelivr.net/gh/chemitaro/document-design@v1.0.0/docs/v1.0.0/document-design.js" integrity="sha384-tV7+eshSv2AKo2KpmXa452ApUJ0KdtoEmtI94uTOUYjCpDMbJN4I1JoVRe+nx68H" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/gh/chemitaro/document-design@v1.1.0/docs/v1.1.0/document-design.js" integrity="sha384-+6RWPgnx2HyXcZX+zg+LyiZCkBfQzQHNEtEiNrl7UHvPeVCyVDbOvrgUoaxjlKSI" crossorigin="anonymous"></script>
 ```
 
-固定版はファイルの内容を変えずに保持し、修正には新しい版を使います。`integrity` は受信したスクリプトのバイトを確認します。別オリジンでは配信元の CORS 対応が必要です。不一致や通信エラーのときは、原稿表示に戻ります。更新される `v1` はこの固定ハッシュを付けません。後から取得する図のライブラリや書体、原稿の内容はこの検査の範囲外です。
+固定版はファイルの内容を変えずに保持し、修正には新しい版を使います。以前の `v1.0.0` も、同じ URL から同じ内容の描画スクリプトを引き続き使えます。書き間違いの一覧は `v1.1.0` からの機能です。新しい版へ移すときは、URL と `integrity` を組で置き換えます。`integrity` は受信したスクリプトのバイトを確認します。別オリジンでは配信元の CORS 対応が必要です。不一致や通信エラーのときは、原稿表示に戻ります。更新される `v1` はこの固定ハッシュを付けません。後から取得する図のライブラリや書体、原稿の内容はこの検査の範囲外です。
 
 ## 接続先と扱える資料
 
 - 配信版では閲覧時に GitHub Pages または指定した CDN へ接続します。原稿はブラウザ内で処理します。読み込んだ JavaScript は資料にアクセスできます。接続先には通常のリクエスト情報が届きます。
-- 図には UNPKG の `@plantuml/core@1.2026.6` の `viz-global.js` と `plantuml.js` を使います。接続できないと図が表示されない場合があります。図が伝える結論は本文にも書いてください。
+- ページの図には UNPKG の `@plantuml/core@1.2026.6` の `viz-global.js` と `plantuml.js` を使います。接続できないと図が表示されない場合があります。図が伝える結論は本文にも書いてください。
 - コードの色分けには UNPKG の `@highlightjs/cdn-assets@11.11.1/highlight.min.js` を使い、取得できない場合は色なしで表示します。
 - Google Fonts で BIZ UDPGothic の400と700を指定します。**書体ファイルの版は固定されない。閲覧時にGoogleへ接続する。読めないときは端末の書体で表示する。** 接続先は `fonts.googleapis.com` と `fonts.gstatic.com` です。
 - Marked は HTML を無害化しません。原稿、HTML、拡張は信頼できるものに限ってください。原稿に画像などを記述すると追加の通信が発生します。外部接続や外部スクリプトを許可できない資料には使用条件を確認してください。閲覧環境の CSP によっては描画や通信に制限があります。
 
 ## コマンドで HTML を作る
 
-原稿からまとめて作る場合や端末に表示部品を持ち出す場合には CLI も使えます。Node.js 24.2 以上、npm の npx、Git、初回取得時の GitHub 接続を用意します。既存の Markdown がなくても、ひな形から始められます。
+原稿からまとめて作る場合や端末に表示部品を持ち出す場合にも CLI を使えます。用意するものは[検査](#コマンドで原稿を検査する)と同じです。既存の Markdown がなくても、ひな形から始められます。
 
 ```sh
-npx 'github:chemitaro/document-design#v1.0.0' new guide.html --title '観察の手順'
-npx 'github:chemitaro/document-design#v1.0.0' wrap draft.md note.html
-npx 'github:chemitaro/document-design#v1.0.0' wrap draft.md portable.html --inline
-npx 'github:chemitaro/document-design#v1.0.0' validate note.html
+npx 'github:chemitaro/document-design#v1.1.0' new guide.html --title '観察の手順'
+npx 'github:chemitaro/document-design#v1.1.0' wrap draft.md note.html
+npx 'github:chemitaro/document-design#v1.1.0' wrap draft.md portable.html --inline
+npx 'github:chemitaro/document-design#v1.1.0' check note.html
 ```
 
 `new` と `wrap` は既定で上の `v1` を読み込む小さな HTML を作ります。末尾に `--inline` を付けると本文、スタイル、Markdown 変換器、目次や検索を HTML に内包します。後者は配信元に接続できない場所でも JavaScript が動けば基本表示が可能です。**図、色分け、書体の接続条件は両方で共通です。** 読む人は Node.js やこのリポジトリを用意する必要がありません。
@@ -213,23 +266,35 @@ npx 'github:chemitaro/document-design#v1.0.0' validate note.html
 ### 編集と更新
 
 ```sh
-npx 'github:chemitaro/document-design#v1.0.0' source note.html > edit.md
-npx 'github:chemitaro/document-design#v1.0.0' set-source note.html edit.md
-npx 'github:chemitaro/document-design#v1.0.0' upgrade note.html --check
+npx 'github:chemitaro/document-design#v1.1.0' source note.html > edit.md
+npx 'github:chemitaro/document-design#v1.1.0' set-source note.html edit.md
+npx 'github:chemitaro/document-design#v1.1.0' upgrade note.html --check
 ```
 
 - `source FILE.html` は原稿を抽出します。リダイレクト先には新しいファイル名を選び、末尾の空白は生成時に整えられる点に注意してください。`set-source FILE.html INPUT.md` は枠を維持し、原稿・表題・言語を直接更新します。
 - `upgrade FILE.html --check` はこの版で組み直した HTML と全文一致なら終了値0、差分があれば3です。配信先の現在のバイトは確認しません。`upgrade FILE.html` は既存の配信形式や単体形式を保ち、原稿と拡張から枠を作り直します。`upgrade FILE.html --inline` で配信形式を単体形式にできます。単体形式から配信形式に移す際は `source` と `wrap` で別の出力を作ります。
 - `wrap INPUT.md OUTPUT.html --extensions FILE.js` で独自部品を登録できます。`new` と `wrap` で既存の出力を置き換えるには `--force` が必要です。`set-source` と `upgrade` はバックアップした複製で試してください。原稿と拡張の外の手作業の変更は再生成で失われる場合があります。
-- `validate FILE.html` は信頼できる日本語の HTML をブラウザで実行し、図、操作、画面幅を検査します。[必要なブラウザと検査手順](docs/diagrams.md)を参照してください。
 
-npx は取得したコードを実行します。発行元とタグを確認し、初回の確認メッセージを読んで進めてください。Git 依存を禁止する設定では実行できません。再現が必要な場合はタグに対応する完全なコミット SHA を記録し、`#v1.0.0` の部分を `#` とその SHA に置き換えます。`--version` で CLI 版を確認できます。CLI の版と閲覧時に取得する版は独立です。
+`set-source` と、`--check` を付けない `upgrade` は、書き込む前に HTML の作りを確かめます。正規の通常版の URL、固定版の URL と `integrity` の正しい組、既知の単体版の描画スクリプトのどれか1つを使い、原稿と拡張が重複していないものだけを更新します。その場合は、`upgrade --inline` で単体版に変えるときを除き、通常版・固定版・単体版の選択を保ちます。拡張も残ります。原稿が変わるのは `set-source` だけです。
 
-更新時は旧 HTML を保存し、複製の `source` と `validate` を確認してから切り替えます。戻すときは旧 HTML と、必要に応じて以前の固定 URL・整合性ハッシュの組、または保存した単体版を使います。
+古い、または判別できない作り、必要な要素の欠落、方式の混在、要素の重複があれば、終了値2で止まり、元のファイルは変わりません。古い単体版には、版の表示が同じでも `<\/script` などを元の文字に戻す規則が違うものがあります。止まったときは、次の手順で新しいファイルに移します。
+
+1. 元の HTML を別の場所に退避します。
+2. 保存してある元の Markdown と拡張を複製し、通常版・固定版・単体版のどれで作ったかを確かめます。`source` の出力は元の原稿と違うことがあるので、照合せずに使わないでください。
+3. 複製から `wrap` で別名の HTML を作ります。拡張があれば `--extensions FILE.js`、単体版なら `--inline` を付けます。固定版なら、読み込みの1行を[固定版の行](#版を選ぶ)に置き換えます。
+4. 新しい HTML の `check` が `OK` になったら切り替えます。内容を判別できないまま、古いファイルに書き戻さないでください。
+
+`source` と `upgrade --check` は読み取るだけです。結果が出ても、そのファイルを更新できるという意味ではありません。
+
+npx は取得したコードを実行します。原稿を実行しない `check` でも、CLI とその依存パッケージのコードは手元で動きます。発行元とタグを確認し、初回の確認メッセージを読んで進めてください。Git 依存を禁止する設定では実行できません。再現が必要な場合はタグに対応する完全なコミット SHA を記録し、`#v1.1.0` の部分を `#` とその SHA に置き換えます。`--version` で CLI 版を確認できます。CLI の版と閲覧時に取得する版は独立です。
+
+更新時は旧 HTML を保存し、更新した複製の `check` が `OK` になったら切り替えます。戻すときは旧 HTML と、必要に応じて以前の固定 URL・整合性ハッシュの組、または保存した単体版を使います。
 
 ## ソースから配信用 JavaScript を作る
 
-依存パッケージのインストールは不要です。`npm run build` が `docs/v1/document-design.js` と `docs/v1.0.0/document-design.js` を生成します。`npm run check` で生成元との一致、`npm test` で追加の回帰試験を確認します。固定版と内容が異なれば生成を中止します。公開済みの固定版を上書きせず、新しい版では版番号、URL、SRI と作例を一緒に更新します。
+`npm run build` が `docs/v1/document-design.js` と `docs/v1.1.0/document-design.js` を生成します。生成に依存パッケージは不要です。`npm run check` で生成元との一致を確認し、`v1` だけがずれていれば `npm run build` で作り直します。`npm test` は回帰試験です。先に `npm install` で `@plantuml/core@1.2026.6` を入れてください。固定版と内容が異なれば生成を中止します。公開済みの固定版を上書きせず、新しい版では版番号、URL、SRI と作例を一緒に更新します。
+
+デザインシステムを変えたときと、資料専用の拡張を新しく書いたときは、[実際のブラウザでの検査](docs/diagrams.md#表示部品と拡張をブラウザで検査する)も行います。
 
 ## 許諾
 

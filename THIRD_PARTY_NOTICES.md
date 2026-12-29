@@ -163,7 +163,11 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## 外部から読み込む資産
+## Node.js の図の検査
+
+CLI の `check` は、図の検査に [@plantuml/core 1.2026.6](https://www.npmjs.com/package/@plantuml/core/v/1.2026.6) を使います。npm が別途インストールする依存パッケージで、図を検査するときにだけ読み込みます。著作権表示と MIT 許諾文、各素材の表示は同パッケージの [LICENSE](https://unpkg.com/@plantuml/core@1.2026.6/LICENSE) にあります。依存パッケージのコードや素材は、document-design の配信用 JavaScript、出力 HTML、配布アーカイブには複製していません。
+
+## 表示時に外部から読み込む資産
 
 次の実行ファイルとフォントは、このパッケージにも出力 HTML にも組み込んでいません。表示時に必要に応じてブラウザが取得します。
 

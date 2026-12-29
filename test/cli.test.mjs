@@ -5,6 +5,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { assembleRuntime } from "../scripts/browser-parts.mjs";
 
 const cli = fileURLToPath(new URL("../scripts/explanatory-html.mjs", import.meta.url));
 
@@ -36,6 +37,9 @@ test("inline wrap produces a single v3 document and source recovers the draft", 
     assert.equal(html.split("\n").filter(line => /^<(script|style) /.test(line) && line.includes(`id="${id}"`)).length, 1, id);
   }
   assert.ok(html.includes("marked v18.0.14"));
+  const source = readFileSync(new URL("../assets/design-system/ds.js", import.meta.url), "utf8");
+  const expected = assembleRuntime(source).trimEnd().replace(/<\/script/gi, "<\\/script");
+  assert.ok(html.includes('<script id="ds-runtime">\n' + expected + '\n</script>'));
   assert.ok(html.includes('"https://unpkg.com/@plantuml/core@1.2026.6"'));
   for (const file of ["viz-global.js", "plantuml.js"]) assert.ok(html.includes("/" + file));
   assert.ok(html.includes("https://unpkg.com/@highlightjs/cdn-assets@11.11.1/highlight.min.js"));
@@ -65,7 +69,7 @@ test("new keeps notices in the one-file output without executing their text", t 
 
 test("the package exposes one command with a discoverable release and validator", t => {
   const { run } = workspace(t);
-  assert.match(run(["--version"]).stdout, /^document-design 1\.0\.0\n$/);
+  assert.match(run(["--version"]).stdout, /^document-design 1\.1\.0\n$/);
   assert.match(run(["--help"]).stdout, /document-design validate/);
   assert.match(run(["validate", "--help"]).stdout, /--timeout-seconds/);
   assert.match(run(["validate", "absent.html"], 1).stderr, /absent\.html/);
@@ -186,7 +190,10 @@ test("fixed imports survive edits and a bad integrity value is rejected before l
   const readme = readFileSync(new URL("../README.md", import.meta.url), "utf8");
   const fixed = readme.match(/<script src="[^"]+" integrity="sha384-[^"]+" crossorigin="anonymous"><\/script>/g);
   assert.equal(fixed.length, 2);
-  for (const tag of fixed) {
+  const previous = fixed.map(tag => tag.replaceAll("v1.1.0", "v1.0.0")
+    .replace(/sha384-[^"]+/, "sha384-tV7+eshSv2AKo2KpmXa452ApUJ0KdtoEmtI94uTOUYjCpDMbJN4I1JoVRe+nx68H"));
+  assert.equal(new Set([...fixed, ...previous]).size, 4);
+  for (const tag of [...fixed, ...previous]) {
     const pinned = sample.replace(`<script src="${published}"></script>`, tag);
     write("fixed.html", pinned);
     run(["upgrade", "fixed.html", "--check"]);
@@ -194,8 +201,105 @@ test("fixed imports survive edits and a bad integrity value is rejected before l
     run(["set-source", "fixed.html", "edit.md"]);
     run(["upgrade", "fixed.html", "--check"]);
     assert.ok(read("fixed.html").includes(tag));
+    const ext = '<script id="ds-extensions">\nDS.component("leaf", () => "葉");\n</script>';
+    write("fixed.html", read("fixed.html").replace("</body>", ext + "\n<!-- drift -->\n</body>"));
+    run(["upgrade", "fixed.html"]);
+    assert.ok(read("fixed.html").includes(ext) && read("fixed.html").includes(tag));
+    assert.equal(run(["source", "fixed.html"]).stdout, read("edit.md"));
     write("fixed.html", pinned.replace("sha384-", "sha384-0"));
     assert.match(run(["validate", "fixed.html", "--chrome", "missing-browser"], 1).stderr, /integrity/);
     run(["upgrade", "fixed.html"], 2);
   }
+});
+
+test("writes leave unsupported, mixed and ambiguous documents byte-for-byte unchanged", t => {
+  const { run, write, read } = workspace(t);
+  write("old.md", "---\ntitle: 朝\n---\n\n`<\\!--`\n");
+  write("next.md", "---\ntitle: 夕\n---\n\n別の文\n");
+  for (const inline of [false, true]) {
+    run(["wrap", "old.md", "sample.html", "--force", ...(inline ? ["--inline"] : [])]);
+    const html = read("sample.html");
+    const src = '<script type="text/markdown" id="ds-source">';
+    const loader = `<script src="${published}"></script>`;
+    const ext = '<script id="ds-extensions">\n// 例\n</script>\n';
+    const variants = [
+      html.replace(src, '<script type="text/markdown" id="missing">'),
+      html.replace(src, '<script id="ds-source" type="text/markdown">\n別\n</script>\n' + src),
+      html.replace("</body>", ext + ext + "</body>"),
+      html.replace("</body>", '<i id="ds-source"></i></body>'),
+      html.replace("</body>", '<script src="https://example.invalid/other.js"></script></body>'),
+      ...inline ? [
+        html.replace('id="ds-runtime"', 'id="missing"'),
+        html.replace('id="ds-runtime"', 'id="ds-runtime" type="text/plain"'),
+        html.replace("</body>", '<p id="ds-fallback">本文</p></body>'),
+        html.replace('<script id="ds-runtime">', '<script id="ds-runtime">\n/* 変更 */'),
+        html.replace("</body>", '<script id="ds-runtime">\n// 別\n</script></body>'),
+        html.replace("</body>", loader + "</body>"),
+        html.replace('id="ds-licenses"', 'id="missing"'),
+      ] : [
+        html.replace(loader, ""),
+        html.replace(loader, '<!-- ' + loader + ' --><script id="import">\n// 例\n</script>'),
+        html.replace(loader, loader.replace("></script>", ' integrity="sha384-0"></script>')),
+        html.replace(loader, loader + loader),
+        html.replace(published, "https://example.invalid/document-design.js"),
+        html.replace(loader, '<script id="ds-runtime">\n// 別\n</script>' + loader),
+      ]
+    ];
+    for (const broken of variants) {
+      assert.notEqual(html, broken);
+      write("broken.html", broken);
+      for (const args of [["set-source", "broken.html", "next.md"], ["upgrade", "broken.html"]]) {
+        const { stderr } = run(args, 2);
+        assert.match(stderr, /退避.*原稿/);
+        assert.ok(read("broken.html") === broken, args[0]);
+      }
+    }
+  }
+});
+
+test("v1.0.0 and current inline documents retain CRLF, source and extensions across writes", t => {
+  const { run, write, read } = workspace(t);
+  const old = readFileSync(new URL("../docs/v1.0.0/document-design.js", import.meta.url), "utf8");
+  const runtime = old.split("\nruntime() {\n")[1].split("\n}\n});\n")[0].replace(/<\/script/gi, "<\\/script");
+  const draft = "---\ntitle: 朝\n---\n\n`<\\!--` と `</ScRiPt>` $& $1\n";
+  const ext = 'DS.component("leaf", () => "<b>葉</b>");';
+  write("draft.md", draft);
+  write("ext.js", ext);
+  run(["wrap", "draft.md", "new.html", "--extensions", "ext.js", "--inline"]);
+  const current = read("new.html");
+  const prior = current.replace('data-ds-version="1.1.0"', 'data-ds-version="1.0.0"')
+    .replace(/(<script id="ds-runtime">\n)[\s\S]*?(\n<\/script>)/, (_, a, b) => a + runtime + b);
+  for (const input of [prior, current]) {
+    write("page.html", input.replaceAll("\n", "\r\n"));
+    run(["set-source", "page.html", "draft.md"]);
+    assert.ok(read("page.html").includes(input === prior ? 'data-ds-version="1.0.0"' : 'data-ds-version="1.1.0"'));
+    run(["upgrade", "page.html"]);
+    const output = read("page.html");
+    assert.doesNotMatch(output, /(?<!\r)\n/);
+    assert.ok(output.replaceAll("\r\n", "\n") === current && output.includes(ext));
+  }
+});
+
+test("writes preserve line endings inside embedded extensions and accept CRLF replacement drafts", t => {
+  const { run, write, read } = workspace(t);
+  const extension = 'DS.component("leaf", () => {\r\n  return "<b>葉</b>";\r\n});';
+  const draft = "---\ntitle: 葉\n---\n\n本文\n";
+  const replacement = "---\r\ntitle: 秋\r\nlang: ja\r\n---\r\n\r\n次の文\r\nもう一行\r\n";
+  write("leaf.js", extension);
+  write("draft.md", draft);
+  write("next.md", replacement);
+  run(["wrap", "draft.md", "doc.html", "--extensions", "leaf.js"]);
+  const check = () => assert.ok(read("doc.html").includes(extension));
+  check();
+  run(["set-source", "doc.html", "draft.md"]);
+  check();
+  run(["set-source", "doc.html", "next.md"]);
+  check();
+  assert.ok(read("doc.html").includes("<title>秋</title>"));
+  const source = run(["source", "doc.html"]).stdout;
+  assert.equal(source.replaceAll("\r\n", "\n"), replacement.replaceAll("\r\n", "\n"));
+  run(["upgrade", "doc.html", "--inline"]);
+  check();
+  assert.equal(run(["source", "doc.html"]).stdout, source);
+  run(["upgrade", "doc.html", "--check"]);
 });
