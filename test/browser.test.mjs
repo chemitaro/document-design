@@ -219,18 +219,25 @@ test("the release digest is bound to the versioned browser script", () => {
   assert.ok(parts.MIRROR_URL.endsWith(`@v${version}/docs/v${version}/document-design.js`));
 });
 
-test("old SRI is tied to its original tag, not interchangeable with the current release", () => {
-  const old = read("docs/v1.0.0/document-design.js");
-  const pin = "sha384-" + createHash("sha384").update(old).digest("base64");
-  assert.equal(pin, "sha384-tV7+eshSv2AKo2KpmXa452ApUJ0KdtoEmtI94uTOUYjCpDMbJN4I1JoVRe+nx68H");
-  assert.notEqual(pin, parts.PIN);
-  for (const current of [parts.FIXED_URL, parts.MIRROR_URL]) {
-    const url = current.replaceAll("v" + version, "v1.0.0");
-    const legacy = `<script src="${url}" integrity="${pin}" crossorigin="anonymous"></script>`;
-    assert.equal(parts.renderer(legacy).loader, legacy);
-    assert.match(parts.renderer(legacy.replace(pin, parts.PIN)).error, /integrity/);
-    assert.match(parts.renderer(legacy.replace(url, current)).error, /integrity/);
-    assert.match(parts.renderer(legacy.replace("v1.0.0", "v1.9.9")).error, /URL/);
+test("each published URL requires its own release digest", () => {
+  const pins = {
+    "1.0.0": "sha384-tV7+eshSv2AKo2KpmXa452ApUJ0KdtoEmtI94uTOUYjCpDMbJN4I1JoVRe+nx68H",
+    "1.1.0": "sha384-+6RWPgnx2HyXcZX+zg+LyiZCkBfQzQHNEtEiNrl7UHvPeVCyVDbOvrgUoaxjlKSI",
+    [version]: parts.PIN
+  };
+  assert.equal(new Set(Object.values(pins)).size, 3);
+  for (const [tag, pin] of Object.entries(pins)) {
+    const published = tag === version ? code : read(`docs/v${tag}/document-design.js`);
+    assert.equal("sha384-" + createHash("sha384").update(published).digest("base64"), pin);
+    for (const current of [parts.FIXED_URL, parts.MIRROR_URL]) {
+      const url = current.replaceAll("v" + version, "v" + tag);
+      const script = `<script src="${url}" integrity="${pin}" crossorigin="anonymous"></script>`;
+      assert.equal(parts.renderer(script).loader, script);
+      for (const other of Object.values(pins)) {
+        if (pin !== other) assert.match(parts.renderer(script.replace(pin, other)).error, /integrity/);
+      }
+      assert.match(parts.renderer(script.replace("v" + tag, "v1.9.9")).error, /URL/);
+    }
   }
 });
 

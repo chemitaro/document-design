@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -8,6 +9,9 @@ import { fileURLToPath } from "node:url";
 import { assembleRuntime } from "../scripts/browser-parts.mjs";
 
 const cli = fileURLToPath(new URL("../scripts/explanatory-html.mjs", import.meta.url));
+const currentVersion = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
+const previousVersions = ["1.0.0", "1.1.0"];
+const releaseScript = version => readFileSync(new URL(`../docs/v${version}/document-design.js`, import.meta.url), "utf8");
 
 function workspace(t) {
   const cwd = mkdtempSync(join(tmpdir(), "document-design-"));
@@ -69,7 +73,7 @@ test("new keeps notices in the one-file output without executing their text", t 
 
 test("the package exposes one command with a discoverable release and validator", t => {
   const { run } = workspace(t);
-  assert.match(run(["--version"]).stdout, /^document-design 1\.1\.0\n$/);
+  assert.equal(run(["--version"]).stdout, "document-design 1.1.1\n");
   assert.match(run(["--help"]).stdout, /document-design validate/);
   assert.match(run(["validate", "--help"]).stdout, /--timeout-seconds/);
   assert.match(run(["validate", "absent.html"], 1).stderr, /absent\.html/);
@@ -190,9 +194,11 @@ test("fixed imports survive edits and a bad integrity value is rejected before l
   const readme = readFileSync(new URL("../README.md", import.meta.url), "utf8");
   const fixed = readme.match(/<script src="[^"]+" integrity="sha384-[^"]+" crossorigin="anonymous"><\/script>/g);
   assert.equal(fixed.length, 2);
-  const previous = fixed.map(tag => tag.replaceAll("v1.1.0", "v1.0.0")
-    .replace(/sha384-[^"]+/, "sha384-tV7+eshSv2AKo2KpmXa452ApUJ0KdtoEmtI94uTOUYjCpDMbJN4I1JoVRe+nx68H"));
-  assert.equal(new Set([...fixed, ...previous]).size, 4);
+  const previous = previousVersions.flatMap(version => {
+    const pin = "sha384-" + createHash("sha384").update(releaseScript(version)).digest("base64");
+    return fixed.map(tag => tag.replaceAll("v" + currentVersion, "v" + version).replace(/sha384-[^"]+/, pin));
+  });
+  assert.equal(new Set([...fixed, ...previous]).size, 6);
   for (const tag of [...fixed, ...previous]) {
     const pinned = sample.replace(`<script src="${published}"></script>`, tag);
     write("fixed.html", pinned);
@@ -257,22 +263,24 @@ test("writes leave unsupported, mixed and ambiguous documents byte-for-byte unch
   }
 });
 
-test("v1.0.0 and current inline documents retain CRLF, source and extensions across writes", t => {
+test("published and current inline documents retain CRLF, source and extensions across writes", t => {
   const { run, write, read } = workspace(t);
-  const old = readFileSync(new URL("../docs/v1.0.0/document-design.js", import.meta.url), "utf8");
-  const runtime = old.split("\nruntime() {\n")[1].split("\n}\n});\n")[0].replace(/<\/script/gi, "<\\/script");
   const draft = "---\ntitle: 朝\n---\n\n`<\\!--` と `</ScRiPt>` $& $1\n";
   const ext = 'DS.component("leaf", () => "<b>葉</b>");';
   write("draft.md", draft);
   write("ext.js", ext);
   run(["wrap", "draft.md", "new.html", "--extensions", "ext.js", "--inline"]);
   const current = read("new.html");
-  const prior = current.replace('data-ds-version="1.1.0"', 'data-ds-version="1.0.0"')
-    .replace(/(<script id="ds-runtime">\n)[\s\S]*?(\n<\/script>)/, (_, a, b) => a + runtime + b);
-  for (const input of [prior, current]) {
+  for (const version of [...previousVersions, currentVersion]) {
+    const runtime = version === currentVersion ? null : releaseScript(version)
+      .split("\nruntime() {\n")[1].split("\n}\n});\n")[0].replace(/<\/script/gi, "<\\/script");
+    const input = runtime === null ? current : current
+      .replace(`data-ds-version="${currentVersion}"`, `data-ds-version="${version}"`)
+      .replace(/(<script id="ds-runtime">\n)[\s\S]*?(\n<\/script>)/, (_, a, b) => a + runtime + b);
     write("page.html", input.replaceAll("\n", "\r\n"));
     run(["set-source", "page.html", "draft.md"]);
-    assert.ok(read("page.html").includes(input === prior ? 'data-ds-version="1.0.0"' : 'data-ds-version="1.1.0"'));
+    assert.ok(read("page.html").replaceAll("\r\n", "\n") === input);
+    assert.ok(read("page.html").includes(`data-ds-version="${version}"`));
     run(["upgrade", "page.html"]);
     const output = read("page.html");
     assert.doesNotMatch(output, /(?<!\r)\n/);

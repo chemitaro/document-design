@@ -1,5 +1,5 @@
 ﻿/*!
-document-design 1.1.0
+document-design 1.1.1
 
 MIT License
 
@@ -558,16 +558,23 @@ runtime() {
   };
   engine.use({ extensions: [block, inline] });
 
-  function parameters(text, problem) {
+  function parameters(text, rule, problem) {
     const attrs = Object.create(null), words = [];
+    // 描画時に題名へ入る語だけを対象にする。api の語はメソッドとパス。
+    const isLabelWord = word => rule.label && rule !== rules.blocks.api && word?.trim() &&
+      !word.includes("=") && !rule.flags?.includes(word);
+    let quotedLabel = false;
     const pattern = /([^\s="'{}]+)=(?:"([^"]*)"|'([^']*)'|([^\s"']+))|"([^"]*)"|'([^']*)'|(\S+)/g;
     for (const m of text.matchAll(pattern)) {
-      if ((m.index && !/\s/.test(text[m.index - 1])) || (m[7] && (/^['"]/.test(m[7]) || m[7].includes("=")))) {
+      const adjacent = m.index > 0 && !/\s/.test(text[m.index - 1]);
+      const continuesLabel = quotedLabel && isLabelWord(m[7]) && !/["'{}]/.test(m[7]);
+      if ((adjacent && !continuesLabel) || (m[7] && (/^['"]/.test(m[7]) || m[7].includes("=")))) {
         problem("arguments", "指定「" + m[0] + "」を読み取れません。", "項目=値 と書き、空白や = を含む題名は引用符で囲んでください。");
       } else if (m[1] !== undefined) {
         if (Object.hasOwn(attrs, m[1])) problem("duplicate-attribute", m[1] + " が重複しています。", "同じ項目を1つにまとめてください。");
         attrs[m[1]] = m[2] ?? m[3] ?? m[4];
       } else words.push(m[5] ?? m[6] ?? m[7]);
+      quotedLabel = !adjacent && isLabelWord(m[5] ?? m[6]);
     }
     return { attrs, words };
   }
@@ -713,7 +720,7 @@ runtime() {
     }
     function argumentsAt(line, name, rule, text, count) {
       const problem = (code, message, fix) => report(code, line, name + " の" + message, fix);
-      const { attrs, words } = parameters(text, problem);
+      const { attrs, words } = parameters(text, rule, problem);
       const allowed = rule.attrs ?? {};
       for (const [key, value] of Object.entries(attrs)) {
         if (!Object.hasOwn(allowed, key)) {
@@ -1052,7 +1059,7 @@ runtime() {
   return { rules, validateManuscript };
 })(window.marked);
 
-  const VERSION = "1.1.0";
+  const VERSION = "1.1.1";
   const PLANTUML_URL = "https://unpkg.com/@plantuml/core@1.2026.6";
   const HLJS_URL = "https://unpkg.com/@highlightjs/cdn-assets@11.11.1/highlight.min.js";
   const root = document.documentElement;

@@ -1,6 +1,6 @@
 {
   "name": "document-design",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "private": true,
   "description": "Markdown に書いた図や部品をブラウザで描画する JavaScript と、資料を作成・検証する CLI",
   "license": "MIT",

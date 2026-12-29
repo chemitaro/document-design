@@ -129,7 +129,10 @@ const readExtensions = html => {
 
 // 公開済みの単体版と同じ版表示・外枠でも、原稿の復号規則が違う資料がある。
 // ds-runtime のタグ直後と直前の改行を除いた、HTML 内の実際のバイトを照合する。
-const RUNTIME_1_0_0 = "21d714efc432ba17b4dfe9aee77ef4c06c3841d5c16fdecb7f234df804d184bb";
+const publishedRuntimes = new Set([
+  "21d714efc432ba17b4dfe9aee77ef4c06c3841d5c16fdecb7f234df804d184bb", // v1.0.0
+  "f37793ac6832c784e9bae226cdac3288ab6300cfc9674275d28ec5ed7d3e4d9e", // v1.1.0
+]);
 function refuseEdit(reason) {
   throw new UsageError(`${reason} 元の HTML を退避し、保存した原稿と拡張を確認してください。`);
 }
@@ -201,7 +204,7 @@ async function editableDocument(html) {
         !runtime.startsWith("\n") || !runtime.endsWith("\n")) refuseEdit("単体版に必要な要素がありません。");
     const body = runtime.slice(1, -1);
     const digest = createHash("sha256").update(body).digest("hex");
-    if (digest !== RUNTIME_1_0_0 && body !== guardScript((await loadDesignSystem()).runtime.trimEnd())) {
+    if (!publishedRuntimes.has(digest) && body !== guardScript((await loadDesignSystem()).runtime.trimEnd())) {
       refuseEdit("古い、または未確認の描画スクリプトです。");
     }
   }

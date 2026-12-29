@@ -358,3 +358,27 @@ test("実際の題名に使える語は属性の前後で許し、無視され�
   issue(check(doc(":::flow\n- **確認** {extra}\n:::")), 5, "unknown-flag");
   issue(check(doc(':::decision 題名 date="4月 1日\n### 理由\n本文\n:::')), 4, "arguments");
 });
+
+test("自由題名は引用した語のすぐ後に続く語も受け付ける", () => {
+  const title = '**星** "春 夏"便り 晴れ';
+  for (const name of ["note", "tip", "warning", "danger", "success", "summary"]) {
+    valid(doc(":::" + name + " " + title + "\n本文\n:::"));
+  }
+  valid(doc(":::details open '青い 空'の観察\n本文\n:::"));
+  valid(doc(':::example "葉"の数 stack\n**緑**\n:::'));
+  valid(doc(':::decision status=提案 "朝 夕"の記録 date="4月 1日"\n### 理由\n説明\n:::'));
+  valid(doc(':::quiz "春"の次は？\n- [x] 夏\n- [ ] 冬\n:::'));
+});
+
+test("題名と指定の境界、等号、閉じていない引用符は引き続き検査する", () => {
+  for (const header of [
+    'note "春 夏', "note '春 夏", 'note "春"夏"', 'note "春"=夏', 'note "x=y"の式',
+    'details "題名"open', 'details "open"題名', 'example "題名"stack',
+    'terminal title="春 夏"続き', 'terminal "題名"title=別名', 'note color="青"補足',
+    'api "GET"/v1/plants', 'frame "phone"browser'
+  ]) issue(check(doc(":::" + header + "\n本文\n:::")), 4, "arguments");
+  issue(check(doc(':badge[例]{"info"solid}')), 4, "arguments");
+  issue(check(doc('~~~js "春 夏"続き\nx\n~~~')), 4, "arguments");
+  issue(check(doc(':::note "葉"の色 color=青\n本文\n:::')), 4, "unknown-attribute");
+  issue(check(doc(':::details open "葉"の色 open\n本文\n:::')), 4, "conflict");
+});

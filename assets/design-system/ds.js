@@ -3,7 +3,7 @@
   "use strict";
   /* document-design:manuscript */
 
-  const VERSION = "1.1.0";
+  const VERSION = "1.1.1";
   const PLANTUML_URL = "https://unpkg.com/@plantuml/core@1.2026.6";
   const HLJS_URL = "https://unpkg.com/@highlightjs/cdn-assets@11.11.1/highlight.min.js";
   const root = document.documentElement;

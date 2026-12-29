@@ -34,7 +34,7 @@ Reader -> Notebook : 葉の枚数を記入
 図の誤りは、ページの先頭の一覧に原稿の行番号と直し方付きで出ます。コマンドでは、資料全体の検査に図も含まれます。
 
 ```sh
-npx 'github:chemitaro/document-design#v1.1.0' check note.html
+npx 'github:chemitaro/document-design#v1.1.1' check note.html
 ```
 
 `check` は `@plantuml/core@1.2026.6` を Node.js の中で動かし、図の文法を調べます。Chrome は要らず、原稿を外部へ送りません。`OK` なら図の検査も終わりです。結果の読み方と用意するものは [README](../README.md#コマンドで原稿を検査する)にあります。
@@ -51,7 +51,7 @@ npx 'github:chemitaro/document-design#v1.1.0' check note.html
 デザインシステム自体を変えたときと、資料専用の拡張を新しく書いたときだけ行います。通常の資料は `check` で完結します。
 
 ```sh
-npx 'github:chemitaro/document-design#v1.1.0' validate note.html
+npx 'github:chemitaro/document-design#v1.1.1' validate note.html
 ```
 
 Chrome、Chromium、Edge のいずれかを用意します。ブラウザが見つからないときは `--chrome` の後に実行ファイルを指定します。描画の待ち時間は既定60秒で、`--timeout-seconds` に5〜300の数値を指定できます。
