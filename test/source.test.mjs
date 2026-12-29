@@ -220,3 +220,27 @@ test("duplicate id messages include leading rows without shifting the returned l
   assert.deepEqual(check(source(written)), result);
   assert.deepEqual(check((css + source(written) + js).replaceAll("\n", "\r\n")), result);
 });
+
+test("invalid bytes and NUL on a shared line belong to the correct side of each HTML boundary", t => {
+  const check = checker(t);
+  const prefix = "\uFEFF<!doctype html>\r\n" + css + "\r\n<!-- 月� -->";
+  const open = '<script id="ds-source" type="text/markdown">';
+  const text = front.replaceAll("\n", "\r\n") + "月🌙��";
+  const beforeEnd = prefix + open + "\r\n\r\n\r\n" + text;
+  const close = "</script>";
+  assert.deepEqual(check(beforeEnd + close + js), { status: 0, stdout: "OK\n", stderr: "" });
+  for (const [before, after, location] of [
+    [prefix, open + text + close + js, "HTML 3行目"],
+    [prefix + open, text + close + js, "原稿 1行目"],
+    [beforeEnd, close + js, "原稿 7行目"],
+    [beforeEnd + close, js, "HTML 10行目"],
+  ]) {
+    for (const bad of [Buffer.from([0xef, 0xbf]), Buffer.from([0])]) {
+      const result = check(Buffer.concat([Buffer.from(before), bad, Buffer.from(after)]));
+      assert.equal(result.status, 1);
+      assert.equal(result.stdout, "");
+      assert.ok(result.stderr.startsWith(location + "　"), result.stderr);
+      assert.match(result.stderr, /UTF-8.*保存してください。\n$/);
+    }
+  }
+});

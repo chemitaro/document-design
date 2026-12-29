@@ -148,17 +148,31 @@ function extract(html) {
   return { ...source, extensions, start: start + text.length - source.written.length };
 }
 
+const normalize = text => text.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
+
+// 正しく書かれた置換文字を飛ばし、最初の不正箇所を HTML 抽出と同じ座標で返す。
+function invalidPosition(bytes, decoded) {
+  const replacement = Buffer.from("\uFFFD");
+  let start = 0, byte = 0;
+  for (const { index } of decoded.matchAll(/[\0\uFFFD]/g)) {
+    byte += Buffer.byteLength(decoded.slice(start, index));
+    if (decoded[index] === "\0" || !bytes.subarray(byte, byte + replacement.length).equals(replacement)) {
+      return normalize(decoded.slice(0, index)).length;
+    }
+    byte += replacement.length;
+    start = index + 1;
+  }
+}
+
 function inspect(file, bytes) {
-  const text = bytes.toString("utf8").replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
+  const decoded = bytes.toString("utf8");
+  const text = normalize(decoded);
   const html = /\.html?$/i.test(file) || /^\s*<(?:!doctype\s+html|html|head|body|script)\b/i.test(text);
   const input = html ? extract(text) : { written: text, start: 0 };
   if (!isUtf8(bytes) || text.includes("\0")) {
-    // 置換文字そのものと復号エラーを区別するため、元のバイト列を行ごとに調べる。
-    const row = bytes.toString("latin1").split(/\r\n?|\n/).findIndex(s =>
-      s.includes("\0") || !isUtf8(Buffer.from(s, "latin1"))) + 1;
-    const first = input.errors ? Infinity : lineAt(text, input.start);
-    const inside = first <= row && row < first + input.written.split("\n").length;
-    const line = inside ? row - first + 1 : row;
+    const index = invalidPosition(bytes, decoded);
+    const inside = !input.errors && input.start <= index && index < input.start + input.written.length;
+    const line = inside ? lineAt(input.written, index - input.start) : lineAt(text, index);
     return { errors: [{ where: inside ? "原稿" : "HTML", line,
       message: "UTF-8 で読めない文字か NUL があります。", fix: "元の文字に戻し、UTF-8 で保存してください。" }] };
   }
