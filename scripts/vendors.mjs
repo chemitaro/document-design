@@ -44,7 +44,9 @@ export function createVendors({ plantuml, network, vendorBase }, vendor, { loadS
   async function load(kind, run, record = kind) {
     if (local) {
       try {
-        const result = await run({ base: local + directories[kind], mode: "same-origin" });
+        // sandbox の不透明な実行元では、ページと同じ配信元の URL にも CORS が必要。
+        const mode = window.origin === "null" ? "cors" : "same-origin";
+        const result = await run({ base: local + directories[kind], mode });
         if (record) vendor[record] = "local";
         return result;
       } catch (error) {

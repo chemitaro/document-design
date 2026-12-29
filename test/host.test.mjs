@@ -170,7 +170,7 @@ function libraryPage({ body = sample, failure, url, ...globals } = {}) {
     globals: {
       Blob, Request, URL: LocalURL, crypto: undefined, loadModule: run,
       async fetch(input, init) {
-        const request = new Request(input, init);
+        const request = input instanceof Request && init === undefined ? input : new Request(input, init);
         requests.push(request);
         const file = new URL(request.url).pathname.split("/").at(-1);
         const response = { ok: true, url: request.url, redirected: false, arrayBuffer: () => new Blob([file]).arrayBuffer() };
@@ -209,6 +209,51 @@ test("local libraries use the page origin, pinned bytes and revocable URLs, with
   assert.equal(page.context.__dsState.vendor.hljs, "local");
   assert.equal(page.context.__dsState.vendor.plantuml, "local");
   assert.equal(page.document.querySelector(".ds-diagram svg").textContent, "月");
+});
+
+test("an opaque frame can load all five checked assets from its own page URL using CORS", async () => {
+  const url = "http://example.test:8080/guide/page";
+  const page = libraryPage({
+    url, origin: "null", body: sample.replace("A -> B", "A -> B : <:smile:> <&home>"),
+    failure(request) { if (request.mode !== "cors") throw new TypeError("opaque origin"); }
+  });
+  const result = await page.context.DS.start({ network: "local", vendorBase: "../vendor/" });
+  assert.equal(result.external.length, 0);
+  assert.equal(result.status, "ok");
+  assert.equal(page.requests.length, 5);
+  for (const request of page.requests) {
+    assert.ok(request.url.startsWith("http://example.test:8080/vendor/"));
+    assert.equal(request.mode, "cors");
+    assert.equal(request.redirect, "error");
+    assert.equal(request.credentials, "omit");
+    assert.equal(request.referrerPolicy, "no-referrer");
+    assert.match(request.integrity, /^sha256-[A-Za-z0-9+/]{43}=$/);
+  }
+  assert.deepEqual(page.executed.sort(), ["emoji.js", "highlight.min.js", "openiconic.js", "plantuml.js", "viz-global.js"]);
+  assert.equal(page.context.__dsState.vendor.hljs, "local");
+  assert.equal(page.context.__dsState.vendor.plantuml, "local");
+  assert.equal(page.document.head.querySelector("link"), null);
+  assert.equal(page.blobs.size, 0);
+});
+
+test("an opaque frame cannot bypass local URL checks or fall back to the CDN without permission", async () => {
+  for (const { network = "local", vendorBase = "/vendor/", failure, url, count = 0 } of [
+    { failure() { throw new TypeError("CORS denied"); }, count: 2 },
+    { failure: (_, response) => ({ ...response, redirected: true }), count: 2 },
+    { failure: (_, response) => ({ ...response, url: "https://other.test/file.js" }), count: 2 },
+    { vendorBase: "https://other.test/" }, { vendorBase: "https://example.test:8000/" },
+    { url: "file:///guide/page.html" }, { network: "none" }, { network: "unknown" }
+  ]) {
+    const page = libraryPage({ origin: "null", failure, url });
+    const result = await page.context.DS.start({ network, vendorBase });
+    assert.equal(result.errors.length, 0);
+    assert.equal(result.external.length, 2);
+    assert.equal(page.requests.length, count);
+    assert.ok(page.requests.every(r => r.mode === "cors" && r.url.startsWith("https://example.test/vendor/")));
+    assert.equal(page.document.head.querySelector("link"), null);
+    assert.equal(page.executed.length, 0);
+    assert.equal(page.blobs.size, 0);
+  }
 });
 
 test("invalid local bases and unverified or redirected responses cannot select another source", async () => {
