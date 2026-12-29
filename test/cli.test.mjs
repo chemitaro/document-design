@@ -10,7 +10,7 @@ import { assembleRuntime } from "../scripts/browser-parts.mjs";
 
 const cli = fileURLToPath(new URL("../scripts/explanatory-html.mjs", import.meta.url));
 const currentVersion = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
-const previousVersions = ["1.0.0", "1.1.0"];
+const previousVersions = ["1.0.0", "1.1.0", "1.1.1"];
 const releaseScript = version => readFileSync(new URL(`../docs/v${version}/document-design.js`, import.meta.url), "utf8");
 
 function workspace(t) {
@@ -73,7 +73,7 @@ test("new keeps notices in the one-file output without executing their text", t 
 
 test("the package exposes one command with a discoverable release and validator", t => {
   const { run } = workspace(t);
-  assert.equal(run(["--version"]).stdout, "document-design 1.1.1\n");
+  assert.equal(run(["--version"]).stdout, "document-design 1.2.0\n");
   assert.match(run(["--help"]).stdout, /document-design validate/);
   assert.match(run(["validate", "--help"]).stdout, /--timeout-seconds/);
   assert.match(run(["validate", "absent.html"], 1).stderr, /absent\.html/);
@@ -198,7 +198,7 @@ test("fixed imports survive edits and a bad integrity value is rejected before l
     const pin = "sha384-" + createHash("sha384").update(releaseScript(version)).digest("base64");
     return fixed.map(tag => tag.replaceAll("v" + currentVersion, "v" + version).replace(/sha384-[^"]+/, pin));
   });
-  assert.equal(new Set([...fixed, ...previous]).size, 6);
+  assert.equal(new Set([...fixed, ...previous]).size, 8);
   for (const tag of [...fixed, ...previous]) {
     const pinned = sample.replace(`<script src="${published}"></script>`, tag);
     write("fixed.html", pinned);

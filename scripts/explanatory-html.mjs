@@ -132,6 +132,7 @@ const readExtensions = html => {
 const publishedRuntimes = new Set([
   "21d714efc432ba17b4dfe9aee77ef4c06c3841d5c16fdecb7f234df804d184bb", // v1.0.0
   "f37793ac6832c784e9bae226cdac3288ab6300cfc9674275d28ec5ed7d3e4d9e", // v1.1.0
+  "d818462f2ca846c258313cf355e2f34c6730fdabdc5884867421a8046cc62704", // v1.1.1
 ]);
 function refuseEdit(reason) {
   throw new UsageError(`${reason} 元の HTML を退避し、保存した原稿と拡張を確認してください。`);

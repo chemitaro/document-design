@@ -192,7 +192,7 @@ lang: ja
 ## コマンドで原稿を検査する
 
 ```sh
-npx 'github:chemitaro/document-design#v1.1.1' check guide.html
+npx 'github:chemitaro/document-design#v1.2.0' check guide.html
 ```
 
 **資料の提出基準は、この検査の誤りが0件であることだけです。** `OK` と表示されれば完成です。誤りが出たら、示された行を直してもう一度実行します。`draft.md` のような Markdown も、HTML も、同じように指定できます。
@@ -231,16 +231,16 @@ npx 'github:chemitaro/document-design#v1.1.1' check guide.html
 ### GitHub Pages の固定版
 
 ```html
-<script src="https://chemitaro.github.io/document-design/v1.1.1/document-design.js" integrity="sha384-eHSwFHHgIvGf9Ri/FFEMztEsoRxK/fuZ0Yo92BoCujVC1FZskfmI5I6GG5HorPJV" crossorigin="anonymous"></script>
+<script src="https://chemitaro.github.io/document-design/v1.2.0/document-design.js" integrity="sha384-CBngQDZa8mhG4TRz1MLdDdfQgFoWIw4n8Lqy39d+PMc9dkMi1VI5tUkon04+dVjg" crossorigin="anonymous"></script>
 ```
 
 ### jsDelivr から GitHub のタグを指定する場合
 
 ```html
-<script src="https://cdn.jsdelivr.net/gh/chemitaro/document-design@v1.1.1/docs/v1.1.1/document-design.js" integrity="sha384-eHSwFHHgIvGf9Ri/FFEMztEsoRxK/fuZ0Yo92BoCujVC1FZskfmI5I6GG5HorPJV" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/gh/chemitaro/document-design@v1.2.0/docs/v1.2.0/document-design.js" integrity="sha384-CBngQDZa8mhG4TRz1MLdDdfQgFoWIw4n8Lqy39d+PMc9dkMi1VI5tUkon04+dVjg" crossorigin="anonymous"></script>
 ```
 
-固定版はファイルの内容を変えずに保持し、修正には新しい版を使います。以前の `v1.0.0` も、同じ URL から同じ内容の描画スクリプトを引き続き使えます。書き間違いの一覧は `v1.1.0` からの機能です。新しい版へ移すときは、URL と `integrity` を組で置き換えます。`integrity` は受信したスクリプトのバイトを確認します。別オリジンでは配信元の CORS 対応が必要です。不一致や通信エラーのときは、原稿表示に戻ります。更新される `v1` はこの固定ハッシュを付けません。後から取得する図のライブラリや書体、原稿の内容はこの検査の範囲外です。
+固定版はファイルの内容を変えずに保持し、修正には新しい版を使います。以前の `v1.0.0`、`v1.1.0`、`v1.1.1` も、同じ URL から同じ内容の描画スクリプトを引き続き使えます。書き間違いの一覧は `v1.1.0` からの機能です。新しい版へ移すときは、URL と `integrity` を組で置き換えます。`integrity` は受信したスクリプトのバイトを確認します。別オリジンでは配信元の CORS 対応が必要です。不一致や通信エラーのときは、原稿表示に戻ります。更新される `v1` はこの固定ハッシュを付けません。後から取得する図のライブラリや書体、原稿の内容はこの検査の範囲外です。
 
 ## 接続先と扱える資料
 
@@ -255,10 +255,10 @@ npx 'github:chemitaro/document-design#v1.1.1' check guide.html
 原稿からまとめて作る場合や端末に表示部品を持ち出す場合にも CLI を使えます。用意するものは[検査](#コマンドで原稿を検査する)と同じです。既存の Markdown がなくても、ひな形から始められます。
 
 ```sh
-npx 'github:chemitaro/document-design#v1.1.1' new guide.html --title '観察の手順'
-npx 'github:chemitaro/document-design#v1.1.1' wrap draft.md note.html
-npx 'github:chemitaro/document-design#v1.1.1' wrap draft.md portable.html --inline
-npx 'github:chemitaro/document-design#v1.1.1' check note.html
+npx 'github:chemitaro/document-design#v1.2.0' new guide.html --title '観察の手順'
+npx 'github:chemitaro/document-design#v1.2.0' wrap draft.md note.html
+npx 'github:chemitaro/document-design#v1.2.0' wrap draft.md portable.html --inline
+npx 'github:chemitaro/document-design#v1.2.0' check note.html
 ```
 
 `new` と `wrap` は既定で上の `v1` を読み込む小さな HTML を作ります。末尾に `--inline` を付けると本文、スタイル、Markdown 変換器、目次や検索を HTML に内包します。後者は配信元に接続できない場所でも JavaScript が動けば基本表示が可能です。**図、色分け、書体の接続条件は両方で共通です。** 読む人は Node.js やこのリポジトリを用意する必要がありません。
@@ -266,9 +266,9 @@ npx 'github:chemitaro/document-design#v1.1.1' check note.html
 ### 編集と更新
 
 ```sh
-npx 'github:chemitaro/document-design#v1.1.1' source note.html > edit.md
-npx 'github:chemitaro/document-design#v1.1.1' set-source note.html edit.md
-npx 'github:chemitaro/document-design#v1.1.1' upgrade note.html --check
+npx 'github:chemitaro/document-design#v1.2.0' source note.html > edit.md
+npx 'github:chemitaro/document-design#v1.2.0' set-source note.html edit.md
+npx 'github:chemitaro/document-design#v1.2.0' upgrade note.html --check
 ```
 
 - `source FILE.html` は原稿を抽出します。リダイレクト先には新しいファイル名を選び、末尾の空白は生成時に整えられる点に注意してください。`set-source FILE.html INPUT.md` は枠を維持し、原稿・表題・言語を直接更新します。
@@ -286,13 +286,17 @@ npx 'github:chemitaro/document-design#v1.1.1' upgrade note.html --check
 
 `source` と `upgrade --check` は読み取るだけです。結果が出ても、そのファイルを更新できるという意味ではありません。
 
-npx は取得したコードを実行します。原稿を実行しない `check` でも、CLI とその依存パッケージのコードは手元で動きます。発行元とタグを確認し、初回の確認メッセージを読んで進めてください。Git 依存を禁止する設定では実行できません。再現が必要な場合はタグに対応する完全なコミット SHA を記録し、`#v1.1.1` の部分を `#` とその SHA に置き換えます。`--version` で CLI 版を確認できます。CLI の版と閲覧時に取得する版は独立です。
+npx は取得したコードを実行します。原稿を実行しない `check` でも、CLI とその依存パッケージのコードは手元で動きます。発行元とタグを確認し、初回の確認メッセージを読んで進めてください。Git 依存を禁止する設定では実行できません。再現が必要な場合はタグに対応する完全なコミット SHA を記録し、`#v1.2.0` の部分を `#` とその SHA に置き換えます。`--version` で CLI 版を確認できます。CLI の版と閲覧時に取得する版は独立です。
 
 更新時は旧 HTML を保存し、更新した複製の `check` が `OK` になったら切り替えます。戻すときは旧 HTML と、必要に応じて以前の固定 URL・整合性ハッシュの組、または保存した単体版を使います。
 
+## 自分のアプリに組み込む
+
+描画部品を手元に置き、読み込みと起動の順番を自分のアプリで決めたい場合は、[組み込みの手順](docs/embedding.md)を参照してください。資料を作るだけなら不要です。通常の `v1`、固定版、`--inline` の使い方と動きは変わりません。
+
 ## ソースから配信用 JavaScript を作る
 
-`npm run build` が `docs/v1/document-design.js` と `docs/v1.1.1/document-design.js` を生成します。生成に依存パッケージは不要です。`npm run check` で生成元との一致を確認し、`v1` だけがずれていれば `npm run build` で作り直します。`npm test` は回帰試験です。先に `npm install` で `@plantuml/core@1.2026.6` を入れてください。固定版と内容が異なれば生成を中止します。公開済みの固定版を上書きせず、新しい版では版番号、URL、SRI と作例を一緒に更新します。
+`npm run build` が `docs/v1/document-design.js` と `docs/v1.2.0/document-design.js` を生成します。生成に依存パッケージは不要です。`npm run check` で生成元との一致を確認し、`v1` だけがずれていれば `npm run build` で作り直します。`npm test` は回帰試験です。先に `npm install` で `@plantuml/core@1.2026.6` を入れてください。固定版と内容が異なれば生成を中止します。公開済みの固定版を上書きせず、新しい版では版番号、URL、SRI と作例を一緒に更新します。
 
 デザインシステムを変えたときと、資料専用の拡張を新しく書いたときは、[実際のブラウザでの検査](docs/diagrams.md#表示部品と拡張をブラウザで検査する)も行います。
 

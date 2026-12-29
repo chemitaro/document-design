@@ -223,9 +223,10 @@ test("each published URL requires its own release digest", () => {
   const pins = {
     "1.0.0": "sha384-tV7+eshSv2AKo2KpmXa452ApUJ0KdtoEmtI94uTOUYjCpDMbJN4I1JoVRe+nx68H",
     "1.1.0": "sha384-+6RWPgnx2HyXcZX+zg+LyiZCkBfQzQHNEtEiNrl7UHvPeVCyVDbOvrgUoaxjlKSI",
+    "1.1.1": "sha384-eHSwFHHgIvGf9Ri/FFEMztEsoRxK/fuZ0Yo92BoCujVC1FZskfmI5I6GG5HorPJV",
     [version]: parts.PIN
   };
-  assert.equal(new Set(Object.values(pins)).size, 3);
+  assert.equal(new Set(Object.values(pins)).size, 4);
   for (const [tag, pin] of Object.entries(pins)) {
     const published = tag === version ? code : read(`docs/v${tag}/document-design.js`);
     assert.equal("sha384-" + createHash("sha384").update(published).digest("base64"), pin);

@@ -42,7 +42,7 @@ ${encodeSource(markdown.replace(/\s+$/, ""))}
 
 // 通常版は同じ URL で後方互換の更新を受ける。固定版ではバイトの一致も要求する。
 // 数値版は対応する URL とハッシュの組で許可する。公開済みの組は保持する。
-export const PIN = "sha384-eHSwFHHgIvGf9Ri/FFEMztEsoRxK/fuZ0Yo92BoCujVC1FZskfmI5I6GG5HorPJV";
+export const PIN = "sha384-CBngQDZa8mhG4TRz1MLdDdfQgFoWIw4n8Lqy39d+PMc9dkMi1VI5tUkon04+dVjg";
 const pins = new Map();
 function release(version, pin) {
   const primary = `https://chemitaro.github.io/document-design/v${version}/document-design.js`;
@@ -53,7 +53,8 @@ function release(version, pin) {
 }
 release("1.0.0", "sha384-tV7+eshSv2AKo2KpmXa452ApUJ0KdtoEmtI94uTOUYjCpDMbJN4I1JoVRe+nx68H");
 release("1.1.0", "sha384-+6RWPgnx2HyXcZX+zg+LyiZCkBfQzQHNEtEiNrl7UHvPeVCyVDbOvrgUoaxjlKSI");
-export const [FIXED_URL, MIRROR_URL] = release("1.1.1", PIN);
+release("1.1.1", "sha384-eHSwFHHgIvGf9Ri/FFEMztEsoRxK/fuZ0Yo92BoCujVC1FZskfmI5I6GG5HorPJV");
+export const [FIXED_URL, MIRROR_URL] = release("1.2.0", PIN);
 export const SCRIPT_TAG = `<script src="${SCRIPT_URL}"></script>`;
 export function pinnedTag(url) {
   if (!pins.has(url)) throw new Error("unknown document-design release URL");

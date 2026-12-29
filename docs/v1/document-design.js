@@ -1,5 +1,5 @@
 ﻿/*!
-document-design 1.1.1
+document-design 1.2.0
 
 MIT License
 
@@ -397,7 +397,9 @@ runtime() {
 /* document-design | MIT. See LICENSE and THIRD_PARTY_NOTICES.md. */
 (() => {
   "use strict";
-  const {validateManuscript,rules}=(function createManuscript(marked) {
+  const assembly = {};
+  assembly.manual = false;
+  assembly.createManuscript = function createManuscript(marked) {
   const label = { label: true };
   const sections = { body: "sections" };
   const pair = { ...sections, count: 2 };
@@ -447,18 +449,23 @@ runtime() {
       "search book question trendUp trendDown download target branch terminal globe mail card cart pencil calendar table " +
       "history sparkle move gauge list pause circle type flag sortAsc sortDesc").split(" ")
   };
-  // ds.js の前置きは1行の値とタグの配列だけを扱う。
-  function frontmatter(lines, fragment, report) {
-    const fail = (line, message, fix) => report("frontmatter", line, message, fix);
+  // 描画と検査で同じ行を読み、検査時だけ形式の誤りを報告する。
+  function parseFrontmatter(src, fragment = false, report) {
+    const lines = src.split("\n");
+    const fail = (line, message, fix) => report?.("frontmatter", line, message, fix);
     if (!/^---[ \t]*$/.test(lines[0])) {
       if (!fragment) fail(1, "原稿に前置きがありません。", "先頭に ---、title: 題名、--- を1行ずつ書いてください。");
-      return 0;
+      return { meta: {}, body: src };
     }
-    const end = lines.findIndex((line, i) => i && /^---[ \t]*$/.test(line));
+    // 従来の描画は前置きが1行以上ある場合だけ外す。検査は空の前置きも診断する。
+    const end = lines.findIndex((line, i) => i >= (report ? 1 : 2) && /^---[ \t]*$/.test(line));
     if (end < 0) {
       fail(1, "前置きに終端がありません。", "本文の直前に --- だけの行を入れてください。");
-      return 1;
+      return { meta: {}, body: report ? lines.slice(1).join("\n") : src };
     }
+    const meta = Object.create(null);
+    const unquote = s => s.replace(/^["']|["']$/g, "");
+    let current;
     const seen = new Set();
     const scalar = value => /^["']/.test(value)
       ? value.length > 1 && value.at(-1) === value[0] && value.slice(1, -1).trim()
@@ -467,9 +474,21 @@ runtime() {
     for (let i = 1; i < end; i++) {
       const row = lines[i];
       if (!row.trim() || /^\s*#/.test(row)) continue;
-      const item = /^\s+-\s+(.+)$/.exec(row);
-      if (tags && item && scalar(item[1].trim())) continue;
+      const item = /^\s+-\s+(.*)$/.exec(row);
+      if (item && current) {
+        if (!Array.isArray(meta[current])) meta[current] = [];
+        meta[current].push(unquote(item[1].trim()));
+        if (tags && scalar(item[1].trim())) continue;
+      }
       const field = /^([\w-]+)\s*:\s*(.*)$/.exec(row);
+      if (field) {
+        current = field[1];
+        const value = field[2].trim();
+        meta[current] = value.startsWith("[") && value.endsWith("]")
+          ? value.slice(1, -1).split(",").map(s => unquote(s.trim())).filter(Boolean)
+          : value === "" ? [] : unquote(value);
+      }
+      if (!report) continue;
       if (!field || !rules.frontmatter.includes(field[1])) {
         fail(i + 1, "前置きの項目を読み取れません。", "「項目: 値」の形で " + rules.frontmatter.join("、") + " を使ってください。");
         continue;
@@ -490,7 +509,7 @@ runtime() {
       }
     }
     if (!seen.has("title")) fail(1, "題名がありません。", "前置きに title: 題名 を追加してください。");
-    return end + 1;
+    return { meta: { ...meta }, body: lines.slice(end + 1).join("\n") };
   }
 
   const engine = new marked.Marked({ gfm: true, breaks: false });
@@ -498,49 +517,53 @@ runtime() {
     const m = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
     return m && !(m[1][0] === "`" && m[2].includes("`")) ? m[1] : null;
   };
-  const closes = (line, fence) => {
+  const isFenceClose = (line, fence) => {
     const end = /^ {0,3}(`{3,}|~{3,})\s*$/.exec(line)?.[1];
-    return end && end[0] === fence[0] && end.length >= fence.length;
+    return Boolean(end && end[0] === fence[0] && end.length >= fence.length);
   };
-  const open = /^(:{3,})([^:\s]+)(?:[ \t]+([^\n]*))?/;
-  const close = /^(:{3,})[ \t]*$/;
+  // 検査では不正な名前や個数の違う終端もトークンに残し、その行を診断する。
+  function directiveToken(src, checking) {
+    if (!src.startsWith(":::")) return;
+    const open = checking ? /^(:{3,})([^:\s]+)(?:[ \t]+([^\n]*))?/ : /^(:{3,})([a-z][\w-]*)[^\S\n]*([^\n]*)/;
+    const close = checking ? /^(:{3,})[ \t]*$/ : /^(:{3,})[^\S\n]*$/;
+    const head = open.exec(src);
+    if (!head) {
+      if (!checking) return;
+      return { type: "closing", raw: /^:{3,}[^\n]*(?:\n|$)/.exec(src)[0] };
+    }
+    const stack = [head[1]];
+    let fence, end;
+    const body = [];
+    let length = 0;
+    for (const row of src.matchAll(/[^\n]+(?:\n|$)|\n/g)) {
+      length += row[0].length;
+      if (!row.index) continue;
+      const line = row[0].replace(/\n$/, "");
+      if (fence) {
+        if (isFenceClose(line, fence)) fence = null;
+      } else if (!(fence = fenceOpen(line))) {
+        const child = open.exec(line);
+        if (child) stack.push(child[1]);
+        const tail = close.exec(line);
+        if (tail && (tail[1] === stack.at(-1) || (checking && stack.length === 1))) {
+          stack.pop();
+          if (!stack.length) { end = tail[1]; break; }
+        }
+      }
+      body.push(line);
+    }
+    if (!checking && !end && src.endsWith("\n")) body.push("");
+    return { type: "directive", raw: src.slice(0, length), fence: head[1], name: head[2],
+      args: head[3]?.trim() || "", body: body.join("\n"), end, count: body.length };
+  }
+  const readDirective = src => directiveToken(src, false);
   const block = {
     name: "directive", level: "block",
     start(src) {
       const i = src.indexOf("\n:::");
       if (i >= 0) return i + 1;
     },
-    tokenizer(src) {
-      if (!src.startsWith(":::")) return;
-      const head = open.exec(src);
-      if (!head) {
-        const raw = /^:{3,}[^\n]*(?:\n|$)/.exec(src)[0];
-        return { type: "closing", raw };
-      }
-      const stack = [head[1]];
-      let fence, end;
-      const body = [];
-      let length = 0;
-      for (const row of src.matchAll(/[^\n]+(?:\n|$)|\n/g)) {
-        length += row[0].length;
-        if (!row.index) continue;
-        const line = row[0].replace(/\n$/, "");
-        if (fence) {
-          if (closes(line, fence)) fence = null;
-        } else if (!(fence = fenceOpen(line))) {
-          const child = open.exec(line);
-          if (child) stack.push(child[1]);
-          const tail = close.exec(line);
-          if (tail && (tail[1] === stack.at(-1) || stack.length === 1)) {
-            stack.pop();
-            if (!stack.length) { end = tail[1]; break; }
-          }
-        }
-        body.push(line);
-      }
-      return { type: "directive", raw: src.slice(0, length), fence: head[1], name: head[2],
-        args: head[3]?.trim() || "", body: body.join("\n"), end, count: body.length };
-    }
+    tokenizer(src) { return directiveToken(src, true); }
   };
   const inline = {
     name: "inlineDirective", level: "inline",
@@ -559,7 +582,7 @@ runtime() {
   engine.use({ extensions: [block, inline] });
 
   function parameters(text, rule, problem) {
-    const attrs = Object.create(null), words = [];
+    const attrs = problem ? Object.create(null) : {}, words = [];
     // 描画時に題名へ入る語だけを対象にする。api の語はメソッドとパス。
     const isLabelWord = word => rule.label && rule !== rules.blocks.api && word?.trim() &&
       !word.includes("=") && !rule.flags?.includes(word);
@@ -568,15 +591,20 @@ runtime() {
     for (const m of text.matchAll(pattern)) {
       const adjacent = m.index > 0 && !/\s/.test(text[m.index - 1]);
       const continuesLabel = quotedLabel && isLabelWord(m[7]) && !/["'{}]/.test(m[7]);
-      if ((adjacent && !continuesLabel) || (m[7] && (/^['"]/.test(m[7]) || m[7].includes("=")))) {
+      if (problem && ((adjacent && !continuesLabel) || (m[7] && (/^['"]/.test(m[7]) || m[7].includes("="))))) {
         problem("arguments", "指定「" + m[0] + "」を読み取れません。", "項目=値 と書き、空白や = を含む題名は引用符で囲んでください。");
       } else if (m[1] !== undefined) {
-        if (Object.hasOwn(attrs, m[1])) problem("duplicate-attribute", m[1] + " が重複しています。", "同じ項目を1つにまとめてください。");
+        if (Object.hasOwn(attrs, m[1])) problem?.("duplicate-attribute", m[1] + " が重複しています。", "同じ項目を1つにまとめてください。");
         attrs[m[1]] = m[2] ?? m[3] ?? m[4];
       } else words.push(m[5] ?? m[6] ?? m[7]);
-      quotedLabel = !adjacent && isLabelWord(m[5] ?? m[6]);
+      quotedLabel = problem && !adjacent && isLabelWord(m[5] ?? m[6]);
     }
     return { attrs, words };
+  }
+
+  function parseAttrs(text = "") {
+    const { attrs, words } = parameters(String(text));
+    return { attrs, words, label: words.join(" "), flags: new Set(words) };
   }
 
   const number = s => /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(s) && Number.isFinite(Number(s));
@@ -645,12 +673,25 @@ runtime() {
     });
   }
 
+  // 開始タグ直後の改行だけを枠に含める。前置きまでの空行は原稿の行数に残す。
+  function readSource(text, sourceFormat = "v1") {
+    const written = text.replace(/\r\n?/g, "\n").replace(/^\n/, "");
+    const encoded = written.replace(/^\s*\n/, "");
+    const start = written.length - encoded.length;
+    // 旧形式は閉じタグの直前の1本だけを戻す。コメントや既存の逆斜線は推測で変えない。
+    const decoded = sourceFormat === "specdock"
+      ? written.replace(/<\\\/script/gi, "<\/script")
+      : written.replace(/<\\(\\*)(?=\/script|!--)/gi, "<$1");
+    return { written, encoded, markdown: decoded.slice(start), rows: decoded.split("\n"),
+      offset: newlines(written.slice(0, start)) };
+  }
+
   function validateManuscript(markdown, options = {}) {
     const custom = registrations(options);
     const errors = [], diagrams = [], components = [], links = [];
     const report = (code, line, message, fix) => errors.push({ code, line, message, fix });
-    const lines = markdown.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n").split("\n");
-    const start = frontmatter(lines, options.fragment, report);
+    const source = markdown.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
+    const { body } = parseFrontmatter(source, options.fragment, report);
     options.rawSource?.split(/\r\n?|\n/).forEach((row, i) => {
       if (/<\/script/i.test(row)) report("raw-script", i + 1, "原稿の途中で script 要素が閉じるおそれがあります。", "HTML 内では <\\/script と書いてください。");
       if (/<\!--/.test(row)) report("raw-comment", i + 1, "原稿に保護されていないコメント開始記号があります。", "HTML 内では <\\!-- と書いてください。");
@@ -675,7 +716,9 @@ runtime() {
     }
     function declare(id, line) {
       if (declared.has(id)) {
-        report("duplicate-id", line, "id「" + id + "」は" + declared.get(id) + "行目で使われています。", "別の id を指定し、対応する参照も直してください。");
+        // 呼び出し側が補正する位置情報と異なり、文中の行番号はここで原稿に合わせる。
+        const first = declared.get(id) + (options.lineOffset ?? 0);
+        report("duplicate-id", line, "id「" + id + "」は" + first + "行目で使われています。", "別の id を指定し、対応する参照も直してください。");
       } else declared.set(id, line);
     }
     function link(href, line) {
@@ -973,7 +1016,7 @@ runtime() {
       const name = lang.toLowerCase(), line = t.line, endLine = line + rows.length - 1;
       const component = { kind: "code", name, line, endLine };
       components.push(component);
-      if (rows.length < 2 || !closes(rows.at(-1), fence)) {
+      if (rows.length < 2 || !isFenceClose(rows.at(-1), fence)) {
         report("unclosed-fence", line, "コードの囲みが閉じていません。", "末尾に " + fence + " だけの行を追加してください。");
         return;
       }
@@ -1037,7 +1080,7 @@ runtime() {
         else if (t.type !== "image" && (t.items || t.tokens)) walk(t.items || t.tokens, parent);
       }
     }
-    walk(locate(engine.lexer(lines.slice(start).join("\n")), start + 1), null, true);
+    walk(locate(engine.lexer(body), newlines(source.slice(0, source.length - body.length)) + 1), null, true);
     for (const h of headings) slug(h.text, h.line);
     for (const image of images) slug(image.text, image.line, "fig-");
     if (!options.fragment) {
@@ -1056,10 +1099,14 @@ runtime() {
     errors.sort((a, b) => a.line - b.line);
     return { errors, diagrams, components, links };
   }
-  return { rules, validateManuscript };
-})(window.marked);
+  return { rules, readSource, parseFrontmatter, fenceOpen, isFenceClose, readDirective, parseAttrs, validateManuscript };
+};
+  if (window.__dsState || (assembly.manual && window.__dsBrowserLoaded)) return;
+  let syntax;
+  let vendors;
+  let fontReady;
 
-  const VERSION = "1.1.1";
+  const VERSION = "1.2.0";
   const PLANTUML_URL = "https://unpkg.com/@plantuml/core@1.2026.6";
   const HLJS_URL = "https://unpkg.com/@highlightjs/cdn-assets@11.11.1/highlight.min.js";
   const root = document.documentElement;
@@ -1176,7 +1223,9 @@ runtime() {
   let uid = 0;
   const nextId = prefix => `${prefix}-${++uid}`;
 
+  // 組み立てた本体は原稿検査と同じ関数を使う。未組立の ds.js だけ従来の読み方を残す。
   function parseAttrs(text = "") {
+    if (syntax?.parseAttrs) return syntax.parseAttrs(text);
     const attrs = {};
     const words = [];
     const pattern = /([^\s="'{}]+)=(?:"([^"]*)"|'([^']*)'|([^\s"']+))|"([^"]*)"|'([^']*)'|(\S+)/g;
@@ -1193,6 +1242,7 @@ runtime() {
     return { text: text.slice(0, m.index).trim(), attrs: parsed.attrs, flags: parsed.flags };
   }
   function parseFrontmatter(src) {
+    if (syntax?.parseFrontmatter) return syntax.parseFrontmatter(src);
     const m = /^---[ \t]*\n([\s\S]*?)\n---[ \t]*(?:\n|$)/.exec(src);
     if (!m) return { meta: {}, body: src };
     const meta = {};
@@ -1219,11 +1269,13 @@ runtime() {
   }
 
   const isFenceClose = (line, fence) => {
+    if (syntax?.isFenceClose) return syntax.isFenceClose(line, fence);
     const m = /^ {0,3}(`{3,}|~{3,})\s*$/.exec(line);
     return Boolean(m && m[1][0] === fence[0] && m[1].length >= fence.length);
   };
   // CommonMark と同じく、バッククォートの囲みは情報文字列にバッククォートを含まない場合だけ開始とみなす
   const fenceOpen = line => {
+    if (syntax?.fenceOpen) return syntax.fenceOpen(line);
     const m = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
     if (!m || (m[1][0] === "`" && m[2].includes("`"))) return null;
     return m[1];
@@ -1361,6 +1413,7 @@ runtime() {
       return m ? m.index + m[1].length : undefined;
     },
     tokenizer(src) {
+      if (syntax?.readDirective) return syntax.readDirective(src);
       const head = /^(:{3,})([a-z][\w-]*)[^\S\n]*([^\n]*)/.exec(src);
       if (!head) return undefined;
       const lines = src.split("\n");
@@ -1508,7 +1561,9 @@ runtime() {
     return { language, attrs: parsed.attrs, flags: parsed.flags, hl: parseRanges(hl) };
   }
   const parsePins = text => new Map(String(text || "").split(",").filter(Boolean).map(p => p.split(":").map(Number)));
+  let codeTools;
   function lineSpans(lineHtmls, rawLines, language, hl, pins = null) {
+    if (codeTools) return codeTools.lineSpans(lineHtmls, rawLines, language, hl, pins);
     return lineHtmls.map((h, i) => {
       const cls = ["ds-line"];
       if (hl.has(i + 1)) cls.push("is-hl");
@@ -1528,6 +1583,7 @@ runtime() {
     return codeBlockHTML(text, info);
   }
   function codeBlockHTML(text, info, pins = null) {
+    if (codeTools) return codeTools.html(text, info, pins);
     const rawLines = text.split("\n");
     const title = info.attrs.title || info.attrs.file || "";
     const ln = info.flags.has("ln") || info.attrs.ln === "true";
@@ -2200,6 +2256,7 @@ runtime() {
   });
 
   async function copyText(text) {
+    if (codeTools) return codeTools.copyText(text);
     try {
       await navigator.clipboard.writeText(text);
       return true;
@@ -2216,6 +2273,7 @@ runtime() {
     }
   }
   function flashCopied(button) {
+    if (codeTools) return codeTools.flashCopied(button);
     const label = button.querySelector("span");
     const before = label?.textContent;
     button.dataset.copied = "true";
@@ -2223,6 +2281,7 @@ runtime() {
     setTimeout(() => { button.dataset.copied = "false"; if (label) label.textContent = before; }, 1600);
   }
   DS.hydrate("code", fig => {
+    if (codeTools) return codeTools.hydrate(fig);
     fig.querySelector(".ds-code__copy")?.addEventListener("click", async e => {
       const raw = fig.querySelector(".ds-code__raw").content.textContent;
       if (await copyText(raw)) flashCopied(e.currentTarget);
@@ -2924,10 +2983,11 @@ runtime() {
     const blocks = [...article.querySelectorAll(".ds-code[data-lang]")].filter(b => b.dataset.lang && !["text", "txt", "diff"].includes(b.dataset.lang));
     if (!blocks.length) return;
     try {
-      if (!window.hljs) await loadScript(HLJS_URL);
+      if (vendors) await vendors.highlight();
+      else if (!window.hljs) await loadScript(HLJS_URL);
     } catch (error) {
       console.warn(`コードの色分けを読み込めませんでした。色なしで表示します。${error.message}`);
-      reportUnavailable("highlight", { code: "highlight", resource: HLJS_URL, message: "コードの色分けを取得できませんでした。" });
+      reportUnavailable("highlight", { code: "highlight", resource: vendors ? null : HLJS_URL, message: "コードの色分けを取得できませんでした。" });
       return;
     }
     for (const block of blocks) {
@@ -2985,7 +3045,8 @@ runtime() {
     const s = PLANTUML_SKIN;
     return STYLE_BLOCKS[kind] ? ["<style>", ...STYLE_BLOCKS[kind](s), "</style>"] : [];
   }
-  function themedSource(d) {
+  // 自動起動の資料は、従来どおり図の種類や命令を描画部品に渡す。
+  function ordinarySource(d) {
     const skipped = newlines(/^\s*/.exec(d.source)[0]);
     let lines = d.source.trim().split(/\r?\n/);
     // 描画に渡す行 → 図の本文の行（0始まり）。足した配色の行は対応がない
@@ -2994,6 +3055,10 @@ runtime() {
       rows = rows.filter((_, i) => !/^\s*title\s+/i.test(lines[i]));
       lines = lines.filter(l => !/^\s*title\s+/i.test(l));
     }
+    return { body: lines, numbers: rows };
+  }
+  function themedSource(d) {
+    const { body: lines, numbers: rows } = d.prepared ?? ordinarySource(d);
     d.rows = rows;
     // @startuml には skinparam、それ以外の図には図の種類に合わせた <style> を入れる
     const start = lines.findIndex(l => /^\s*@start\w+/i.test(l));
@@ -3013,12 +3078,13 @@ runtime() {
       code: "diagram-error", el: document.getElementById(d.id), range: d.range ?? undefined,
       line: d.line ? d.line + (row ?? 0) : null,
       message: `図${d.caption ? quote(d.caption) : ""}を描画できませんでした。${error.message}`,
-      fix: "この行の付近の PlantUML を、図の種類に合う書き方に直してください。"
+      fix: error.fix ?? "この行の付近の PlantUML を、図の種類に合う書き方に直してください。"
     });
   }
   let plantumlModule = null;
   async function loadPlantUML() {
     if (plantumlModule) return plantumlModule;
+    if (vendors) return plantumlModule = await vendors.diagram();
     await loadScript(`${PLANTUML_URL}/viz-global.js`);
     plantumlModule = await import(`${PLANTUML_URL}/plantuml.js`);
     return plantumlModule;
@@ -3062,27 +3128,57 @@ runtime() {
     const st = window.__plantumlDocumentState;
     Object.assign(st, { expected: diagrams.length, rendered: 0, errors: [], completed: false });
     updateStatus();
-    if (!diagrams.length) { st.completed = true; state.completed = true; updateStatus(); return; }
+    // 配色を足す前に検査する。図の本文を0行目とし、原稿の位置は reportDiagram で1回だけ足す。
+    const drawable = assembly.manual ? diagrams.filter(d => {
+      const result = assembly.diagram.prepare({ source: d.source, stripTitle: d.stripTitle, line: 0 });
+      if (!result.code) {
+        d.prepared = result;
+        return true;
+      }
+      st.errors.push(`${d.id}: ${result.message}`);
+      reportDiagram(d, { ...result, row: result.line });
+      showDiagramError(document.getElementById(d.id), result.message);
+      return false;
+    }) : diagrams;
+    if (!drawable.length) { st.completed = true; if (!assembly.manual) state.completed = true; updateStatus(); return; }
     // 図の文字幅を正しく測るため、UDフォントの読み込みを待ってから描画する
-    if (document.fonts?.load) {
-      await Promise.race([document.fonts.load(`14px "${PLANTUML_SKIN.font}"`), new Promise(r => setTimeout(r, 3000))]).catch(() => {});
+    if ((!vendors || vendors.fonts) && document.fonts?.load) {
+      let timer;
+      await Promise.race([
+        document.fonts.load(`14px "${PLANTUML_SKIN.font}"`),
+        new Promise(resolve => { timer = setTimeout(resolve, 3000); })
+      ]).catch(() => {}).finally(() => clearTimeout(timer));
     }
     let mod;
     try {
       mod = await loadPlantUML();
     } catch (error) {
-      for (const d of diagrams) showDiagramError(document.getElementById(d.id), "PlantUMLの描画部品を読み込めませんでした。インターネット接続を確認してください。");
+      const reason = vendors ? "PlantUMLの描画部品がありません。部品の配置と読み込みの設定を確認してください。"
+        : "PlantUMLの描画部品を読み込めませんでした。インターネット接続を確認してください。";
+      for (const d of drawable) showDiagramError(document.getElementById(d.id), reason);
       plantumlUnavailable = true;
-      reportUnavailable("diagram-library", { code: "diagram-library", resource: PLANTUML_URL, message: "図の描画部品を取得できませんでした。" });
+      reportUnavailable("diagram-library", { code: "diagram-library", resource: vendors ? null : PLANTUML_URL, message: "図の描画部品を取得できませんでした。" });
       st.errors.push(error.message);
       st.completed = true;
       updateStatus();
       return;
     }
-    for (const d of diagrams) {
+    for (const d of drawable) {
       if (generation !== renderGeneration) return;
       const fig = document.getElementById(d.id);
       if (!fig) continue;
+      if (vendors) {
+        try {
+          await vendors.icons(assembly.diagram.assets(d.prepared.body));
+        } catch {
+          const message = "図の絵文字またはアイコンの部品を読み込めませんでした。部品の配置と読み込みの設定を確認してください。";
+          plantumlUnavailable = true;
+          reportUnavailable("diagram-icons:" + d.id, { code: "diagram-library", resource: null, line: d.line, message });
+          st.errors.push(message);
+          showDiagramError(fig, message);
+          continue;
+        }
+      }
       try {
         rejectRemoteIncludes(d.source);
         const markup = await new Promise((resolve, reject) => {
@@ -3100,7 +3196,7 @@ runtime() {
     }
     st.completed = true;
     updateStatus();
-    state.completed = true;
+    if (!assembly.manual) state.completed = true;
   }
   function showDiagramError(fig, message) {
     if (!fig) return;
@@ -3691,9 +3787,11 @@ runtime() {
   }
 
   function checkManuscript(text, raw, offset) {
-    if (typeof validateManuscript !== "function") return [];
+    if (!syntax) return [];
     try {
-      const result = validateManuscript(text, { fragment: false, blocks: blockComponents.keys(), inlines: inlineComponents.keys(), rawSource: raw });
+      const result = syntax.validateManuscript(text, {
+        fragment: false, blocks: blockComponents.keys(), inlines: inlineComponents.keys(), rawSource: raw, lineOffset: offset
+      });
       result.errors.forEach(({ code, line, message, fix }, i) => {
         found.set(`manuscript:${i}`, { code, line: line + offset, message, fix, manuscript: true });
       });
@@ -3766,6 +3864,7 @@ runtime() {
     if (isBlocked(url.href)) return null;
     if (url.protocol === "data:") return "invalid";
     if (url.protocol === "file:") return location.protocol === "file:" ? "unreadable" : null;
+    if (assembly.manual) return null; // ホストのページから診断のための再送信をしない
     if (url.origin !== location.origin || !/^https?:$/.test(url.protocol) || navigator.onLine === false) return null;
     try {
       const response = await fetch(url.href, { method: "HEAD", cache: "no-store", signal: AbortSignal.timeout(8000) });
@@ -3813,6 +3912,7 @@ runtime() {
       for (const face of e.fontfaces ?? []) reportUnavailable(`font:${face.family}`, { code: "font", resource: face.family, message: "書体を取得できませんでした。" });
     });
     const settle = async () => {
+      if (fontReady) await fontReady;
       for (const link of document.head.querySelectorAll('link[rel~="stylesheet"]')) {
         if (!link.sheet && !link.disabled) reportUnavailable(`style:${link.href}`, { code: "stylesheet", resource: link.href, message: "書体または書式を取得できませんでした。" });
       }
@@ -3947,6 +4047,12 @@ runtime() {
     root.dataset.dsCheck = snapshot.status;
     root.dataset.dsErrors = String(issues.length);
     root.dataset.dsExternal = String(external.length);
+    if (completed && done) {
+      state.phase = "complete";
+      state.completed = true;
+      done(snapshot);
+      done = null;
+    }
     if (!issues.length) {
       issuesPanel?.remove();
       issuesPanel = null;
@@ -3976,18 +4082,24 @@ runtime() {
      ------------------------------------------------------------ */
   const state = window.__dsState = { version: VERSION, plantumlUrl: PLANTUML_URL, ready: false, completed: false };
   window.__plantumlDocumentState = { expected: 0, rendered: 0, errors: [], completed: false };
+  let done;
+  let sourceFormat = "v1";
+
+  function readUnassembled(text) {
+    const decode = value => value.replace(/<\\(\\*)(?=\/script|!--)/gi, "<$1");
+    const written = text.replace(/^\n/, "");
+    const encoded = written.replace(/^\s*\n/, "");
+    return { encoded, markdown: decode(encoded), rows: decode(written).split("\n"), offset: newlines(written) - newlines(encoded) };
+  }
 
   function boot() {
+    syntax ??= assembly.createManuscript?.(window.marked);
     applyTheme();
     const sourceEl = document.getElementById("ds-source");
-    const decode = text => text.replace(/<\\(\\*)(?=\/script|!--)/gi, "<$1");
-    // 行番号は、script 要素の開始タグの次の行を1行目として数える
-    const written = (sourceEl?.textContent ?? "").replace(/^\n/, "");
-    const encoded = written.replace(/^\s*\n/, "");
-    const raw = decode(encoded);
+    const read = syntax?.readSource ?? readUnassembled;
+    const { markdown: raw, encoded, rows, offset } = read(sourceEl?.textContent ?? "", sourceFormat);
     const { meta, body } = parseFrontmatter(raw);
-    manuscriptRows = decode(written).split("\n");
-    const offset = newlines(written) - newlines(encoded);
+    manuscriptRows = rows;
     const checked = sourceEl ? checkManuscript(raw, encoded, offset) : [];
     doc.meta = meta;
     if (meta.title) document.title = meta.title;
@@ -4038,11 +4150,82 @@ runtime() {
     }
     state.ready = true;
     finishCheck("render");
-    highlightCode(article);
+    if (vendors) {
+      pending.add("highlight");
+      highlightCode(article).finally(() => finishCheck("highlight"));
+    } else highlightCode(article);
     renderDiagrams().finally(() => finishCheck("diagrams"));
   }
 
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot, { once: true });
+  // 待つのは描画に入る前だけ。期限切れの Promise が後で完了しても起動しない。
+  async function prepare(options) {
+    const { waitFor, timeoutMs = 10000, code, sourceFormat: format = "v1" } = options;
+    if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 300000) {
+      throw new RangeError("timeoutMs は 1〜300000 の整数で指定してください。");
+    }
+    let timer, ready;
+    const dom = document.readyState === "loading" ? new Promise(resolve => {
+      ready = resolve;
+      document.addEventListener("DOMContentLoaded", ready, { once: true });
+    }) : null;
+    try {
+      await Promise.race([
+        Promise.all([dom, waitFor]),
+        new Promise((_, reject) => {
+          timer = setTimeout(() => reject(new Error("timeout: 描画の準備が完了しませんでした。")), timeoutMs);
+        })
+      ]);
+    } finally {
+      clearTimeout(timer);
+      if (ready) document.removeEventListener?.("DOMContentLoaded", ready);
+    }
+    if (typeof window.marked?.Marked !== "function") throw new Error("window.marked がありません。");
+    if (code === true && !["html", "lineSpans", "copyText", "flashCopied", "hydrate"].every(
+      name => typeof window.DSCode?.[name] === "function"
+    )) throw new Error("window.DSCode のコード表示・コピー機能がありません。");
+    if (!document.getElementById("ds-source")) throw new Error("ds-source がありません。");
+    syntax = assembly.createManuscript(window.marked);
+    vendors = assembly.createVendors(options, state.vendor, {
+      loadScript, loadModule: url => import(url), cdn: { hljs: HLJS_URL, plantuml: PLANTUML_URL + "/" }
+    });
+    if (vendors.fonts) {
+      const link = document.createElement("link");
+      link.setAttribute("rel", "stylesheet");
+      link.setAttribute("href", assembly.fontUrl);
+      // ページの load 後に起動しても、追加直後の書体を取得失敗としない。
+      fontReady = new Promise(resolve => {
+        const timer = setTimeout(resolve, 10000);
+        link.onload = link.onerror = () => { clearTimeout(timer); resolve(); };
+      });
+      document.head.append(link);
+    }
+    sourceFormat = format;
+    codeTools = code === true ? window.DSCode : null;
+  }
+
+  if (assembly.manual) {
+    applyTheme();
+    applyFontSize();
+    Object.assign(state, { phase: "idle", error: null, vendor: { plantuml: null, hljs: null } });
+    let start;
+    DS.start = (options = {}) => {
+      if (start) return start;
+      state.phase = "waiting";
+      state.error = null;
+      start = prepare(options).then(() => new Promise(resolve => {
+        state.phase = "rendering";
+        done = resolve;
+        boot();
+      })).catch(error => {
+        if (state.phase === "waiting") start = null;
+        state.phase = "failed";
+        state.error = error?.message || String(error);
+        done = null;
+        throw error;
+      });
+      return start;
+    };
+  } else if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot, { once: true });
   else boot();
 })();
 }
