@@ -2,12 +2,13 @@
 
 import { createManuscript } from "./manuscript.mjs";
 
-export function assembleRuntime(source) {
+export function assembleRuntime(source, { manual = false } = {}) {
   const marker = "/* document-design:manuscript */";
   if (!source.includes(marker) || source.indexOf(marker) !== source.lastIndexOf(marker)) {
     throw new Error("ds.js の manuscript 挿入位置が1か所ではありません");
   }
-  return source.replace(marker, () => `const {validateManuscript,rules}=(${createManuscript})(window.marked);`);
+  return source.replace(marker, () => `assembly.manual = ${manual === true};
+  assembly.createManuscript = ${createManuscript};`);
 }
 
 export const SCRIPT_URL = "https://chemitaro.github.io/document-design/v1/document-design.js";

@@ -103,7 +103,7 @@ test("the browser and Node run the same checker, with exactly one insertion", ()
   for (const template of ["", marker + marker]) assert.throws(() => parts.assembleRuntime(template), /manuscript/);
   const p = page();
   p.run(read("assets/design-system/vendor/marked.umd.js"));
-  p.run(parts.assembleRuntime(marker + "\nwindow.verify = validateManuscript;"));
+  p.run(parts.assembleRuntime("const assembly = {};\n" + marker + "\nwindow.verify = assembly.createManuscript(window.marked).validateManuscript;"));
   const checked = p.context.verify("---\ntitle: 観察\n---\n\n:::unknown\n例\n:::\n\n:other[x]\n");
   assert.deepEqual(Array.from(checked.errors, e => e.line), [5, 9]);
   assert.ok(checked.errors.every(e => e.message && e.fix));

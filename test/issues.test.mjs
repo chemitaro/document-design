@@ -131,7 +131,7 @@ test("原稿検査を差し込まない ds.js でも、描画で分かるエラ�
 });
 
 test("原稿検査が例外を出しても、資料のエラーにせず描画する", async () => {
-  const page = await open(doc("本文"), { runtime: plain.replace(MARK, 'const validateManuscript = () => { throw new Error("検査"); };') });
+  const page = await open(doc("本文"), { runtime: plain.replace(MARK, 'assembly.createManuscript = () => ({ validateManuscript() { throw new Error("検査"); } });') });
   assert.equal(page.issues().manuscript, "failed");
   assert.deepEqual(page.issues().errors, []);
   assert.match(article(page).textContent, /本文/);

@@ -1,0 +1,139 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
+import { assembleRuntime } from "../scripts/browser-parts.mjs";
+import { createPage } from "./support/mini-dom.mjs";
+
+const read = name => readFileSync(new URL("../assets/design-system/" + name, import.meta.url), "utf8");
+const template = read("ds.js");
+const manual = assembleRuntime(template, { manual: true });
+const marked = read("vendor/marked.umd.js");
+const source = body => '<script type="text/markdown" id="ds-source">\n---\ntitle: 観察\n---\n\n' + body + '\n</script>';
+
+function host(body = "本文", { head = "", ...options } = {}) {
+  const page = createPage(`<html><head>${head}</head><body>${source(body)}</body></html>`, options);
+  vm.createContext(page.context);
+  page.run = script => vm.runInContext(script, page.context);
+  page.finish = () => { page.ready(); page.load(); };
+  return page;
+}
+
+test("manual startup registers synchronously, waits for dependencies and renders once", async () => {
+  const page = host(":::leaf\n本文\n:::", { url: "https://example.test/doc?theme=dark" });
+  const { document, context } = page;
+  context.localStorage.setItem("ds:fontsize", "large");
+  page.run(manual);
+  const ds = context.DS;
+  assert.equal(document.documentElement.dataset.theme, "dark");
+  assert.equal(document.documentElement.style["--ds-body-size"], "18px");
+  assert.equal(typeof ds.component, "function");
+  page.run(manual);
+  assert.equal(context.DS, ds);
+  const wait = Promise.withResolvers();
+  const started = ds.start({ waitFor: wait.promise });
+  assert.equal(ds.start(), started);
+  page.finish();
+  assert.equal(context.__dsState.ready, false);
+  assert.equal(document.querySelector("article"), null);
+  page.run(marked);
+  ds.component("leaf", () => "<p>登録済み</p>");
+  wait.resolve();
+  const result = await started;
+  assert.equal(result, ds.issues);
+  assert.deepEqual([result.status, result.completed, result.manuscript], ["ok", true, "checked"]);
+  assert.equal(context.__dsState.ready, true);
+  assert.equal(context.__dsState.completed, true);
+  assert.equal(ds.start(), started);
+  assert.equal(document.querySelectorAll("article").length, 1);
+  assert.match(document.querySelector("article").textContent, /登録済み/);
+});
+
+test("dependency failure and timeout release the pending attempt without a late second render", async () => {
+  const page = host();
+  page.run(manual);
+  const { DS, __dsState: state } = page.context;
+  const abandoned = Promise.withResolvers();
+  assert.equal(state.phase, "idle");
+  const pending = DS.start({ waitFor: abandoned.promise, timeoutMs: 10 });
+  assert.equal(state.phase, "waiting");
+  await assert.rejects(pending, /timeout/);
+  assert.equal(state.phase, "failed");
+  assert.match(state.error, /timeout/);
+  assert.equal(state.completed, false);
+  await assert.rejects(DS.start({ waitFor: Promise.reject(new Error("extension")) }), /extension/);
+  page.finish();
+  await assert.rejects(DS.start(), /marked/);
+  assert.equal(state.ready, false);
+  page.run(marked);
+  await assert.rejects(DS.start({timeoutMs: 0}), /timeoutMs/);
+  const next = DS.start();
+  abandoned.resolve();
+  assert.equal((await next).status, "ok");
+  assert.deepEqual([state.phase, state.error, state.completed], ["complete", null, true]);
+  assert.equal(page.document.querySelectorAll("article").length, 1);
+});
+
+test("an early host waits for the DOM even with Marked already loaded", async () => {
+  const page = host();
+  page.run(marked);
+  page.run(manual);
+  const result = page.context.DS.start();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(page.context.__dsState.phase, "waiting");
+  assert.equal(page.document.querySelector("article"), null);
+  page.finish();
+  assert.equal((await result).manuscript, "checked");
+});
+
+test("only a host asking for DSCode uses its code frame, hydration and copy tools", async () => {
+  const page = host("~~~js ln hl=1\nlet n = 1;\n~~~\n\n:::example\nleaf\n:::");
+  const { context, document } = page;
+  page.run(manual);
+  page.run(marked);
+  page.finish();
+  await assert.rejects(context.DS.start({ code: true }), /DSCode/);
+  context.DSCode = { html() {} };
+  await assert.rejects(context.DS.start({ code: true }), /DSCode/);
+  const copied = [];
+  context.DSCode = {
+    html(text, info) {
+      return `<figure class="ds-code" data-lang="${info.language}" data-ds-hydrate="code"><code></code><template class="ds-code__raw">${text}</template></figure>`;
+    },
+    lineSpans(lines) { return "<b>" + lines.join("") + "</b>"; },
+    hydrate(element) { element.dataset.ready = "yes"; },
+    async copyText(text) { copied.push(text); return true; },
+    flashCopied(button) { button.dataset.copied = "yes"; }
+  };
+  context.hljs = { getLanguage: () => true, highlight: raw => ({value: raw}) };
+  const result = await context.DS.start({ code: true });
+  assert.equal(result.status, "ok");
+  const frame = document.querySelector("figure.ds-code");
+  assert.equal(frame.dataset.ready, "yes");
+  assert.equal(frame.querySelector("code b").textContent, "let n = 1;");
+  document.querySelector("[data-copy-source]").click();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(copied, ["leaf"]);
+  assert.equal(document.querySelector("[data-copy-source]").dataset.copied, "yes");
+});
+
+test("ordinary runtime starts at the existing time and ignores host-specific globals", async () => {
+  const page = host(":::leaf\n本文\n:::\n\n~~~text\n葉\n~~~");
+  const { context, document } = page;
+  context.DSCode = { html() { throw new Error("unexpected code handler"); } };
+  page.run(marked);
+  page.run(assembleRuntime(template));
+  const ds = context.DS;
+  assert.equal(ds.start, undefined);
+  ds.component("leaf", () => "<p>拡張</p>");
+  page.run(manual);
+  page.run(assembleRuntime(template));
+  assert.equal(context.DS, ds);
+  page.finish();
+  assert.equal(context.__dsState.ready, true);
+  assert.equal(document.querySelectorAll("article").length, 1);
+  assert.match(document.querySelector("article").textContent, /拡張/);
+  assert.equal(document.querySelector("figure.ds-code code").textContent, "葉");
+  assert.equal(ds.issues.manuscript, "checked");
+  assert.equal(ds.issues.errors.length, 0);
+});

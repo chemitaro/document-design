@@ -1,7 +1,10 @@
 /* document-design | MIT. See LICENSE and THIRD_PARTY_NOTICES.md. */
 (() => {
   "use strict";
+  const assembly = {};
   /* document-design:manuscript */
+  if (window.__dsState || (assembly.manual && window.__dsBrowserLoaded)) return;
+  let syntax;
 
   const VERSION = "1.1.1";
   const PLANTUML_URL = "https://unpkg.com/@plantuml/core@1.2026.6";
@@ -452,7 +455,9 @@
     return { language, attrs: parsed.attrs, flags: parsed.flags, hl: parseRanges(hl) };
   }
   const parsePins = text => new Map(String(text || "").split(",").filter(Boolean).map(p => p.split(":").map(Number)));
+  let codeTools;
   function lineSpans(lineHtmls, rawLines, language, hl, pins = null) {
+    if (codeTools) return codeTools.lineSpans(lineHtmls, rawLines, language, hl, pins);
     return lineHtmls.map((h, i) => {
       const cls = ["ds-line"];
       if (hl.has(i + 1)) cls.push("is-hl");
@@ -472,6 +477,7 @@
     return codeBlockHTML(text, info);
   }
   function codeBlockHTML(text, info, pins = null) {
+    if (codeTools) return codeTools.html(text, info, pins);
     const rawLines = text.split("\n");
     const title = info.attrs.title || info.attrs.file || "";
     const ln = info.flags.has("ln") || info.attrs.ln === "true";
@@ -1144,6 +1150,7 @@
   });
 
   async function copyText(text) {
+    if (codeTools) return codeTools.copyText(text);
     try {
       await navigator.clipboard.writeText(text);
       return true;
@@ -1160,6 +1167,7 @@
     }
   }
   function flashCopied(button) {
+    if (codeTools) return codeTools.flashCopied(button);
     const label = button.querySelector("span");
     const before = label?.textContent;
     button.dataset.copied = "true";
@@ -1167,6 +1175,7 @@
     setTimeout(() => { button.dataset.copied = "false"; if (label) label.textContent = before; }, 1600);
   }
   DS.hydrate("code", fig => {
+    if (codeTools) return codeTools.hydrate(fig);
     fig.querySelector(".ds-code__copy")?.addEventListener("click", async e => {
       const raw = fig.querySelector(".ds-code__raw").content.textContent;
       if (await copyText(raw)) flashCopied(e.currentTarget);
@@ -2006,7 +2015,7 @@
     const st = window.__plantumlDocumentState;
     Object.assign(st, { expected: diagrams.length, rendered: 0, errors: [], completed: false });
     updateStatus();
-    if (!diagrams.length) { st.completed = true; state.completed = true; updateStatus(); return; }
+    if (!diagrams.length) { st.completed = true; if (!assembly.manual) state.completed = true; updateStatus(); return; }
     // 図の文字幅を正しく測るため、UDフォントの読み込みを待ってから描画する
     if (document.fonts?.load) {
       await Promise.race([document.fonts.load(`14px "${PLANTUML_SKIN.font}"`), new Promise(r => setTimeout(r, 3000))]).catch(() => {});
@@ -2044,7 +2053,7 @@
     }
     st.completed = true;
     updateStatus();
-    state.completed = true;
+    if (!assembly.manual) state.completed = true;
   }
   function showDiagramError(fig, message) {
     if (!fig) return;
@@ -2635,9 +2644,9 @@
   }
 
   function checkManuscript(text, raw, offset) {
-    if (typeof validateManuscript !== "function") return [];
+    if (!syntax) return [];
     try {
-      const result = validateManuscript(text, { fragment: false, blocks: blockComponents.keys(), inlines: inlineComponents.keys(), rawSource: raw });
+      const result = syntax.validateManuscript(text, { fragment: false, blocks: blockComponents.keys(), inlines: inlineComponents.keys(), rawSource: raw });
       result.errors.forEach(({ code, line, message, fix }, i) => {
         found.set(`manuscript:${i}`, { code, line: line + offset, message, fix, manuscript: true });
       });
@@ -2891,6 +2900,12 @@
     root.dataset.dsCheck = snapshot.status;
     root.dataset.dsErrors = String(issues.length);
     root.dataset.dsExternal = String(external.length);
+    if (completed && done) {
+      state.phase = "complete";
+      state.completed = true;
+      done(snapshot);
+      done = null;
+    }
     if (!issues.length) {
       issuesPanel?.remove();
       issuesPanel = null;
@@ -2920,8 +2935,10 @@
      ------------------------------------------------------------ */
   const state = window.__dsState = { version: VERSION, plantumlUrl: PLANTUML_URL, ready: false, completed: false };
   window.__plantumlDocumentState = { expected: 0, rendered: 0, errors: [], completed: false };
+  let done;
 
   function boot() {
+    syntax ??= assembly.createManuscript?.(window.marked);
     applyTheme();
     const sourceEl = document.getElementById("ds-source");
     const decode = text => text.replace(/<\\(\\*)(?=\/script|!--)/gi, "<$1");
@@ -2986,6 +3003,58 @@
     renderDiagrams().finally(() => finishCheck("diagrams"));
   }
 
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot, { once: true });
+  // 待つのは描画に入る前だけ。期限切れの Promise が後で完了しても起動しない。
+  async function prepare({ waitFor, timeoutMs = 10000, code }) {
+    if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 300000) {
+      throw new RangeError("timeoutMs は 1〜300000 の整数で指定してください。");
+    }
+    let timer, ready;
+    const dom = document.readyState === "loading" ? new Promise(resolve => {
+      ready = resolve;
+      document.addEventListener("DOMContentLoaded", ready, { once: true });
+    }) : null;
+    try {
+      await Promise.race([
+        Promise.all([dom, waitFor]),
+        new Promise((_, reject) => {
+          timer = setTimeout(() => reject(new Error("timeout: 描画の準備が完了しませんでした。")), timeoutMs);
+        })
+      ]);
+    } finally {
+      clearTimeout(timer);
+      if (ready) document.removeEventListener?.("DOMContentLoaded", ready);
+    }
+    if (typeof window.marked?.Marked !== "function") throw new Error("window.marked がありません。");
+    if (code === true && !["html", "lineSpans", "copyText", "flashCopied", "hydrate"].every(
+      name => typeof window.DSCode?.[name] === "function"
+    )) throw new Error("window.DSCode のコード表示・コピー機能がありません。");
+    if (!document.getElementById("ds-source")) throw new Error("ds-source がありません。");
+    syntax = assembly.createManuscript(window.marked);
+    codeTools = code === true ? window.DSCode : null;
+  }
+
+  if (assembly.manual) {
+    applyTheme();
+    applyFontSize();
+    Object.assign(state, { phase: "idle", error: null });
+    let start;
+    DS.start = (options = {}) => {
+      if (start) return start;
+      state.phase = "waiting";
+      state.error = null;
+      start = prepare(options).then(() => new Promise(resolve => {
+        state.phase = "rendering";
+        done = resolve;
+        boot();
+      })).catch(error => {
+        if (state.phase === "waiting") start = null;
+        state.phase = "failed";
+        state.error = error?.message || String(error);
+        done = null;
+        throw error;
+      });
+      return start;
+    };
+  } else if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot, { once: true });
   else boot();
 })();
