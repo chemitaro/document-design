@@ -123,7 +123,9 @@
   let uid = 0;
   const nextId = prefix => `${prefix}-${++uid}`;
 
+  // 組み立てた本体は原稿検査と同じ関数を使う。未組立の ds.js だけ従来の読み方を残す。
   function parseAttrs(text = "") {
+    if (syntax?.parseAttrs) return syntax.parseAttrs(text);
     const attrs = {};
     const words = [];
     const pattern = /([^\s="'{}]+)=(?:"([^"]*)"|'([^']*)'|([^\s"']+))|"([^"]*)"|'([^']*)'|(\S+)/g;
@@ -140,6 +142,7 @@
     return { text: text.slice(0, m.index).trim(), attrs: parsed.attrs, flags: parsed.flags };
   }
   function parseFrontmatter(src) {
+    if (syntax?.parseFrontmatter) return syntax.parseFrontmatter(src);
     const m = /^---[ \t]*\n([\s\S]*?)\n---[ \t]*(?:\n|$)/.exec(src);
     if (!m) return { meta: {}, body: src };
     const meta = {};
@@ -166,11 +169,13 @@
   }
 
   const isFenceClose = (line, fence) => {
+    if (syntax?.isFenceClose) return syntax.isFenceClose(line, fence);
     const m = /^ {0,3}(`{3,}|~{3,})\s*$/.exec(line);
     return Boolean(m && m[1][0] === fence[0] && m[1].length >= fence.length);
   };
   // CommonMark と同じく、バッククォートの囲みは情報文字列にバッククォートを含まない場合だけ開始とみなす
   const fenceOpen = line => {
+    if (syntax?.fenceOpen) return syntax.fenceOpen(line);
     const m = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
     if (!m || (m[1][0] === "`" && m[2].includes("`"))) return null;
     return m[1];
@@ -308,6 +313,7 @@
       return m ? m.index + m[1].length : undefined;
     },
     tokenizer(src) {
+      if (syntax?.readDirective) return syntax.readDirective(src);
       const head = /^(:{3,})([a-z][\w-]*)[^\S\n]*([^\n]*)/.exec(src);
       if (!head) return undefined;
       const lines = src.split("\n");
@@ -2936,19 +2942,23 @@
   const state = window.__dsState = { version: VERSION, plantumlUrl: PLANTUML_URL, ready: false, completed: false };
   window.__plantumlDocumentState = { expected: 0, rendered: 0, errors: [], completed: false };
   let done;
+  let sourceFormat = "v1";
+
+  function readUnassembled(text) {
+    const decode = value => value.replace(/<\\(\\*)(?=\/script|!--)/gi, "<$1");
+    const written = text.replace(/^\n/, "");
+    const encoded = written.replace(/^\s*\n/, "");
+    return { encoded, markdown: decode(encoded), rows: decode(written).split("\n"), offset: newlines(written) - newlines(encoded) };
+  }
 
   function boot() {
     syntax ??= assembly.createManuscript?.(window.marked);
     applyTheme();
     const sourceEl = document.getElementById("ds-source");
-    const decode = text => text.replace(/<\\(\\*)(?=\/script|!--)/gi, "<$1");
-    // 行番号は、script 要素の開始タグの次の行を1行目として数える
-    const written = (sourceEl?.textContent ?? "").replace(/^\n/, "");
-    const encoded = written.replace(/^\s*\n/, "");
-    const raw = decode(encoded);
+    const read = syntax?.readSource ?? readUnassembled;
+    const { markdown: raw, encoded, rows, offset } = read(sourceEl?.textContent ?? "", sourceFormat);
     const { meta, body } = parseFrontmatter(raw);
-    manuscriptRows = decode(written).split("\n");
-    const offset = newlines(written) - newlines(encoded);
+    manuscriptRows = rows;
     const checked = sourceEl ? checkManuscript(raw, encoded, offset) : [];
     doc.meta = meta;
     if (meta.title) document.title = meta.title;
@@ -3004,7 +3014,7 @@
   }
 
   // 待つのは描画に入る前だけ。期限切れの Promise が後で完了しても起動しない。
-  async function prepare({ waitFor, timeoutMs = 10000, code }) {
+  async function prepare({ waitFor, timeoutMs = 10000, code, sourceFormat: format = "v1" }) {
     if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 300000) {
       throw new RangeError("timeoutMs は 1〜300000 の整数で指定してください。");
     }
@@ -3030,6 +3040,7 @@
     )) throw new Error("window.DSCode のコード表示・コピー機能がありません。");
     if (!document.getElementById("ds-source")) throw new Error("ds-source がありません。");
     syntax = assembly.createManuscript(window.marked);
+    sourceFormat = format;
     codeTools = code === true ? window.DSCode : null;
   }
 

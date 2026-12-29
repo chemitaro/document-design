@@ -137,3 +137,25 @@ test("ordinary runtime starts at the existing time and ignores host-specific glo
   assert.equal(ds.issues.manuscript, "checked");
   assert.equal(ds.issues.errors.length, 0);
 });
+
+test("only explicit legacy input uses the older escaping rules and keeps the original lines", async () => {
+  const encoded = "<\\/ScRiPt> <\\\\/script> <\\!-- <!\\--";
+  const article = ["::::details open '月 の 色'の見方", ":::note", "内側", ":::", "",
+    "~~~text", "::::", encoded, "~~~", "::::", "", ":::bad", "後ろ", ":::"].join("\n");
+  for (const format of [undefined, "v1", "specdock"]) {
+    const page = host(article, { head: '<meta name="sourceFormat" content="specdock">' });
+    const node = page.document.getElementById("ds-source");
+    node.textContent = "\n\n" + node.textContent;
+    page.run(manual);
+    page.run(marked);
+    page.finish();
+    const report = await page.context.DS.start({ sourceFormat: format });
+    assert.deepEqual(Array.from(report.errors, e => [e.code, e.line]), [["unknown-block", 18]]);
+    const expected = format === "specdock" ? "</script> <\\\\/script> <\\!-- <!\\--" : "</ScRiPt> <\\/script> <!-- <!\\--";
+    const details = page.document.querySelector("details");
+    assert.ok(details.hasAttribute("open"));
+    assert.match(details.textContent, /月 の 色 の見方/);
+    assert.equal(details.querySelector(".ds-code__raw").content.textContent, "::::\n" + expected);
+    assert.equal(page.document.title, "観察");
+  }
+});
