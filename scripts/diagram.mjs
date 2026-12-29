@@ -64,5 +64,14 @@ export function createDiagramTools() {
     return { body, numbers, kind, line: line + first };
   }
 
-  return { prepare, syntax };
+  // 1.2026.6 が必要に応じて読む二つの素材。配色の追加前に継続行をつなぐ。
+  function assets(lines) {
+    const text = lines.join("\n").replace(/\\[ \t]*\n[ \t]*/g, "");
+    const names = [];
+    if (/<(?:#\w+)?:/.test(text)) names.push("emoji.js");
+    if (/<(?:#\w+)?&/.test(text)) names.push("openiconic.js");
+    return names;
+  }
+
+  return { prepare, syntax, assets };
 }

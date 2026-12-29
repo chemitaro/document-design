@@ -3,7 +3,9 @@ export function createVendors({ plantuml, network, vendorBase }, vendor, { loadS
   const integrity = {
     "highlight.min.js": "sha256-xKOZ3W9Ii8l6NUbjR2dHs+cUyZxXuUcxVMb7jSWbk4E=",
     "viz-global.js": "sha256-/Gyi3oPdTj/Kln1SFBInd4kKXNGrEBEVofcW/ITm3F4=",
-    "plantuml.js": "sha256-h7jHTBuVIO5ln00sjeFq4ZyfITZYVqU9B2ao+mArJNg="
+    "plantuml.js": "sha256-h7jHTBuVIO5ln00sjeFq4ZyfITZYVqU9B2ao+mArJNg=",
+    "emoji.js": "sha256-47l6EDtIuwCm13zwZn86D9oKN5nPvF4iSU/N4CShjkk=",
+    "openiconic.js": "sha256-s0ptfAMVrUwdeAvP6S57+omrvU+iCuQZ40CfHMT1bFI="
   };
 
   function localDirectory(path) {
@@ -39,11 +41,11 @@ export function createVendors({ plantuml, network, vendorBase }, vendor, { loadS
     try { return await run(url); }
     finally { URL.revokeObjectURL(url); }
   }
-  async function load(kind, run) {
+  async function load(kind, run, record = kind) {
     if (local) {
       try {
         const result = await run({ base: local + directories[kind], mode: "same-origin" });
-        vendor[kind] = "local";
+        if (record) vendor[record] = "local";
         return result;
       } catch (error) {
         if (!allowCDN) throw error;
@@ -51,12 +53,33 @@ export function createVendors({ plantuml, network, vendorBase }, vendor, { loadS
     }
     if (!allowCDN) throw new Error("部品の取得先がありません。");
     const result = await run({ base: cdn[kind], mode: "cors" });
-    vendor[kind] = "cdn";
+    if (record) vendor[record] = "cdn";
     return result;
   }
   const canHighlight = () => typeof window.hljs?.getLanguage === "function" && typeof window.hljs?.highlight === "function";
+  const optional = new Map();
+  async function install(file) {
+    const ready = () => file === "emoji.js"
+      ? window.PLANTUML_EMOJI && window.PLANTUML_EMOJI_SHORTCUT
+      : window.PLANTUML_OPENICONIC;
+    if (!ready()) {
+      await load("plantuml", async base => {
+        await execute(await checked(base, file), loadScript);
+        if (!ready()) throw new Error("図の追加部品がありません。");
+      }, null);
+    }
+    // 描画部品が文書の base URL を基準に未検証の script を追加しないようにする。
+    const state = window.__pl_script_state ??= Object.create(null);
+    state[file] = { state: "loaded" };
+  }
   return {
     fonts: allowCDN,
+    async icons(files) {
+      for (const file of files) {
+        if (!optional.has(file)) optional.set(file, install(file));
+        await optional.get(file);
+      }
+    },
     async highlight() {
       if (canHighlight()) { vendor.hljs = "embedded"; return; }
       await load("hljs", async base => {

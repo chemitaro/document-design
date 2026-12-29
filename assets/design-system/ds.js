@@ -2069,6 +2069,18 @@
       if (generation !== renderGeneration) return;
       const fig = document.getElementById(d.id);
       if (!fig) continue;
+      if (vendors) {
+        try {
+          await vendors.icons(assembly.diagram.assets(d.prepared.body));
+        } catch {
+          const message = "図の絵文字またはアイコンの部品を読み込めませんでした。部品の配置と読み込みの設定を確認してください。";
+          plantumlUnavailable = true;
+          reportUnavailable("diagram-icons:" + d.id, { code: "diagram-library", resource: null, line: d.line, message });
+          st.errors.push(message);
+          showDiagramError(fig, message);
+          continue;
+        }
+      }
       try {
         rejectRemoteIncludes(d.source);
         const markup = await new Promise((resolve, reject) => {

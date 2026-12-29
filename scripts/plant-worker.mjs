@@ -1,4 +1,5 @@
 import { parentPort, workerData } from "node:worker_threads";
+import { createDiagramTools } from "./diagram.mjs";
 
 // 固定版の renderToString が必要とする寸法と診断用の文字だけを持つ。
 // 文字幅は概算。書体や実際の配置は検査しない。
@@ -89,16 +90,14 @@ globalThis.DOMParser = class {
 
 await import("@plantuml/core/viz-global.js");
 const { renderToString } = await import("@plantuml/core");
+const { assets } = createDiagramTools();
 
 for (const lines of workerData) {
   try {
-    if (lines.some(s => /<(?:#\w+)?:/.test(s))) {
-      await import("@plantuml/core/emoji.js");
-      window.__pl_script_state["emoji.js"] = { state: "loaded" };
-    }
-    if (lines.some(s => /<(?:#\w+)?&/.test(s))) {
-      await import("@plantuml/core/openiconic.js");
-      window.__pl_script_state["openiconic.js"] = { state: "loaded" };
+    for (const file of assets(lines)) {
+      if (file === "emoji.js") await import("@plantuml/core/emoji.js");
+      else await import("@plantuml/core/openiconic.js");
+      window.__pl_script_state[file] = { state: "loaded" };
     }
     const data = await new Promise((resolve, reject) => renderToString(lines, resolve, reject));
     parentPort.postMessage(JSON.parse(data));

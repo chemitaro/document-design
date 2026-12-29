@@ -160,6 +160,8 @@ function libraryPage({ body = sample, failure, url, ...globals } = {}) {
     executed.push(name);
     if (name === "highlight.min.js") page.context.hljs = highlighter;
     if (name === "viz-global.js") page.context.Viz = { instance() {} };
+    if (name === "emoji.js") Object.assign(page.context, { PLANTUML_EMOJI: {}, PLANTUML_EMOJI_SHORTCUT: {} });
+    if (name === "openiconic.js") page.context.PLANTUML_OPENICONIC = {};
     if (name === "plantuml.js") return { renderToString: (_, ok) => ok(svg) };
   }
   const page = host(body, {
@@ -265,6 +267,57 @@ test("only explicit CDN permission allows fixed fallbacks and the web font", asy
       assert.equal(page.executed.length, 3);
       const sequence = page.requests.filter(r => r.url.includes("plantuml")).map(r => r.mode);
       assert.deepEqual(sequence, ["same-origin", "same-origin", "cors", "cors"]);
+    }
+  }
+});
+
+test("only diagrams using optional icons fetch the pinned assets, once and before rendering", async () => {
+  const icons = drawing.replace("A -> B", "A -> B : <#blue:smile:> <&home>");
+  const page = libraryPage({ body: [drawing, icons, icons].join("\n\n") });
+  const states = [];
+  const engine = { renderToString(_, ok) {
+    const state = page.context.__pl_script_state ?? {};
+    states.push([state["emoji.js"]?.state, state["openiconic.js"]?.state]);
+    ok(svg);
+  } };
+  const report = await page.context.DS.start({ network: "local", vendorBase: "/files/", plantuml: engine });
+  assert.deepEqual(states, [[undefined, undefined], ["loaded", "loaded"], ["loaded", "loaded"]]);
+  assert.deepEqual(page.executed, ["emoji.js", "openiconic.js"]);
+  assert.equal(report.external.length, 0);
+  assert.equal(page.context.__dsState.vendor.plantuml, "embedded");
+  assert.equal(page.blobs.size, 0);
+  const prefix = "https://example.test/files/plantuml/1.2026.6/";
+  assert.deepEqual(page.requests.map(r => [r.url, r.integrity]), [
+    [prefix + "emoji.js", "sha256-47l6EDtIuwCm13zwZn86D9oKN5nPvF4iSU/N4CShjkk="],
+    [prefix + "openiconic.js", "sha256-s0ptfAMVrUwdeAvP6S57+omrvU+iCuQZ40CfHMT1bFI="]
+  ]);
+});
+
+test("missing optional icons are external, not manuscript errors, and preloaded icons need no request", async () => {
+  const icons = drawing.replace("A -> B", "A -> B : <:smile:> <#green&home>");
+  const body = icons + "\n\n" + drawing;
+  for (const scenario of ["none", "missing", "preloaded", "fallback"]) {
+    const preloaded = scenario === "preloaded", fallback = scenario === "fallback";
+    const page = libraryPage({
+      body, failure(r) { if (r.mode === "same-origin") throw new TypeError("unavailable"); },
+      ...(preloaded ? { PLANTUML_EMOJI: {}, PLANTUML_EMOJI_SHORTCUT: {}, PLANTUML_OPENICONIC: {} } : {})
+    });
+    let draws = 0;
+    const report = await page.context.DS.start({
+      network: fallback ? "cdn" : scenario === "missing" ? "local" : "none", vendorBase: "/files/",
+      plantuml: { renderToString(_, ok) { draws++; ok(svg); } }
+    });
+    assert.equal(report.errors.length, 0);
+    assert.equal(draws, preloaded || fallback ? 2 : 1);
+    assert.equal(page.requests.length, fallback ? 4 : scenario === "missing" ? 1 : 0);
+    assert.equal(page.context.__dsState.vendor.plantuml, "embedded");
+    if (preloaded || fallback) {
+      assert.equal(report.external.length, 0);
+      assert.equal(page.context.__pl_script_state["emoji.js"].state, "loaded");
+      assert.equal(page.context.__pl_script_state["openiconic.js"].state, "loaded");
+    } else {
+      assert.equal(report.external[0].code, "diagram-library");
+      assert.match(page.document.querySelector(".ds-diagram__error").textContent, /絵文字/);
     }
   }
 });
